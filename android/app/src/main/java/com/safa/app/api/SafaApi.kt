@@ -10,7 +10,6 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import okhttp3.Response
 import okio.BufferedSink
-import okio.source
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -173,7 +172,7 @@ class ProgressFileRequestBody(
     override fun writeTo(sink: BufferedSink) {
         val total = file.length().coerceAtLeast(1L)
         var uploaded = 0L
-        file.source().use { src ->
+        file.inputStream().use { src ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             while (true) {
                 val read = src.read(buffer)
