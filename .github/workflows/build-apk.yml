@@ -41,27 +41,11 @@ jobs:
           echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
           /tmp/gradle-8.9/bin/gradle --version
 
-      - name: Generate Gradle wrapper (not committed in this repo)
-        # Generated in an empty directory on purpose: running `gradle wrapper`
-        # inside android/ would first evaluate the Android build scripts.
-        # The wrapper files are identical either way.
-        run: |
-          gradle --version || { echo "::error::gradle binary not runnable after manual install"; exit 1; }
-          mkdir -p "$RUNNER_TEMP/wrapper-gen"
-          cd "$RUNNER_TEMP/wrapper-gen"
-          gradle wrapper --gradle-version 8.9 --distribution-type bin --console=plain \
-            || { echo "::error::gradle wrapper generation failed in empty dir"; exit 1; }
-          mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
-          cp gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
-          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$GITHUB_WORKSPACE/android/gradle/wrapper/"
-          chmod +x "$GITHUB_WORKSPACE/android/gradlew"
-          ls -la "$GITHUB_WORKSPACE/android/gradle/wrapper/"
-
       - name: Build debug APK
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew :app:assembleDebug --stacktrace --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle :app:assembleDebug --stacktrace --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
           echo "gradle-exit=${PIPESTATUS[0]}"
 
       - name: Report build errors as annotations
