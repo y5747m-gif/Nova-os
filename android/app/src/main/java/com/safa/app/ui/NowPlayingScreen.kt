@@ -526,7 +526,7 @@ fun NowPlayingScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.saveLyrics(track.id, lrcDraft)
+                        track?.id?.let { vm.saveLyrics(it, lrcDraft) }
                         showLyricsAdd = false
                         showLyrics = true
                     },
@@ -906,7 +906,7 @@ private fun SleepTimerDialog(
 }
 
 @Composable
-private fun SleepChip(label: String, active: Boolean, onClick: () -> Unit) {
+private fun RowScope.SleepChip(label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
             .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background.copy(alpha = LocalSurfaceAlpha.current * (0.6f)))

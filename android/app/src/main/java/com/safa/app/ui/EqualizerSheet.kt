@@ -243,6 +243,9 @@ private fun VerticalEqSlider(
     onValueChange: (Float) -> Unit
 ) {
     val fraction = ((valueDb + 15f) / 30f).coerceIn(0f, 1f)
+    // ألوان الرسم بتتاخد هنا لأن كتلة Canvas مش @Composable context
+    val accentColor = accentColor
+    val accentSoftColor = accentSoftColor
     Box(
         Modifier
             .width(52.dp)
@@ -280,7 +283,7 @@ private fun VerticalEqSlider(
             val fillBottom = maxOf(zeroY, thumbY)
             if (fillBottom > fillTop) {
                 drawRoundRect(
-                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    color = if (enabled) accentColor else accentColor.copy(alpha = 0.35f),
                     topLeft = Offset(x, fillTop),
                     size = Size(trackW, fillBottom - fillTop),
                     cornerRadius = CornerRadius(trackW / 2f, trackW / 2f)
@@ -294,12 +297,12 @@ private fun VerticalEqSlider(
             )
             // المقبض
             drawCircle(
-                color = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else Color.White.copy(alpha = 0.4f),
+                color = if (enabled) accentSoftColor else Color.White.copy(alpha = 0.4f),
                 radius = 12.dp.toPx(),
                 center = Offset(size.width / 2f, thumbY)
             )
             drawCircle(
-                color = if (enabled) MaterialTheme.colorScheme.primary else Color.Transparent,
+                color = if (enabled) accentColor else Color.Transparent,
                 radius = 12.dp.toPx(),
                 center = Offset(size.width / 2f, thumbY),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
