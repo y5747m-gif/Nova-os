@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(1100px 600px at 50% -10%, rgba(43, 92, 179, 0.35), transparent 60%),
+    radial-gradient(800px 500px at 90% 110%, rgba(24, 153, 214, 0.14), transparent 60%),
+    linear-gradient(180deg, #071021 0%, #040914 55%, #03060f 100%);
+  background-attachment: fixed;
+  color: #eef4ff;
+  font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+/* Gold gradient text */
+.text-gold-gradient {
+  background: linear-gradient(120deg, #ffe9a8 0%, #f5c33c 45%, #d9a521 70%, #ffe9a8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Animated gold button */
+.btn-gold {
+  background: linear-gradient(180deg, #ffd66b 0%, #f5c33c 55%, #d9a521 100%);
+  color: #2a1c00;
+  box-shadow: 0 0 24px rgba(245, 195, 60, 0.35), 0 10px 28px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.btn-gold:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+.btn-gold:active {
+  transform: translateY(1px) scale(0.99);
+}
+.btn-gold:disabled {
+  opacity: 0.55;
+  transform: none;
+  filter: grayscale(0.3);
+}
+
+/* Glassy card */
+.card {
+  background: linear-gradient(180deg, rgba(20, 48, 95, 0.55), rgba(10, 23, 48, 0.75));
+  border: 1px solid rgba(255, 233, 168, 0.14);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+/* Custom range (seek + volume) */
+input[type='range'].safa-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to left,
+    #f5c33c 0%,
+    #f5c33c var(--fill, 0%),
+    rgba(255, 255, 255, 0.16) var(--fill, 0%),
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+input[type='range'].safa-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffd66b;
+  border: 2px solid #0a1730;
+  box-shadow: 0 0 12px rgba(245, 195, 60, 0.65);
+}
+input[type='range'].safa-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffd66b;
+  border: 2px solid #0a1730;
+  box-shadow: 0 0 12px rgba(245, 195, 60, 0.65);
+}
+
+/* Waveform bars */
+.wave-bar {
+  transform-origin: center;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #7fd4ff, #1899d6);
+  box-shadow: 0 0 10px rgba(63, 182, 242, 0.45);
+}
+.wave-bar.gold {
+  background: linear-gradient(180deg, #ffe9a8, #f5c33c);
+  box-shadow: 0 0 10px rgba(245, 195, 60, 0.55);
+}
+
+/* Progress shimmer */
+.progress-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 30%,
+    rgba(255, 255, 255, 0.35) 50%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  background-size: 200% 100%;
+}
+
+/* Drag & drop highlight */
+.drop-active {
+  border-color: #f5c33c !important;
+  background: linear-gradient(180deg, rgba(245, 195, 60, 0.12), rgba(20, 48, 95, 0.6)) !important;
+  box-shadow: 0 0 0 3px rgba(245, 195, 60, 0.25), 0 12px 40px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Thin scrollbar for library lists */
+.nice-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.nice-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 195, 60, 0.4);
+  border-radius: 9999px;
+}
+.nice-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  أيقونة صَفا: نجمة ذهبية رباعية الأطراف، وموجات صوت بتتفرع لمجرَين.
+  الخلفية زرقاء عميقة (Abyss).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- النجمة الذهبية الرباعية -->
+    <path
+        android:fillColor="#F5C33C"
+        android:pathData="M54,10 L61,47 L98,54 L61,61 L54,98 L47,61 L10,54 L47,47 Z" />
+
+    <!-- لمعة المنتصف -->
+    <path
+        android:fillColor="#FFF7DD"
+        android:pathData="M54,46 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+
+    <!-- مجرَى الموجة الأول (سماوي) -->
+    <path
+        android:strokeColor="#7FD4FF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M22,78 q6,-8 12,0 q6,8 12,0 q6,-8 12,0 q6,8 12,0 q6,-8 12,0"
+        android:fillColor="#00000000" />
+
+    <!-- مجرَى الموجة الثاني (أعمق) -->
+    <path
+        android:strokeColor="#1899D6"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M22,88 q6,-7 12,0 q6,7 12,0 q6,-7 12,0 q6,7 12,0 q6,-7 12,0"
+        android:fillColor="#00000000" />
+</vector>

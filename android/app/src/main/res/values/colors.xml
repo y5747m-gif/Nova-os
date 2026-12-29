@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- NOVA Dark, docs/05-design-tokens.md §1 -->
-    <color name="nova_bg">#07080B</color>
-    <color name="nova_surface">#101218</color>
-    <color name="nova_accent">#6C5CE7</color>
+    <!-- صَفا: أزرق عميق (Abyss) + ذهبي -->
+    <color name="safa_abyss_950">#040914</color>
+    <color name="safa_abyss_900">#071021</color>
+    <color name="safa_gold_500">#F5C33C</color>
+    <color name="safa_gold_300">#FFE9A8</color>
 </resources>

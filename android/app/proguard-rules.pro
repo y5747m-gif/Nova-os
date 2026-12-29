@@ -1,22 +1,21 @@
-# NOVA OS — only used for signed release builds (minifyEnabled = true)
+# Safa — قواعد ProGuard/R8
+# Retrofit models
+-keepattributes Signature
+-keepattributes *Annotation*
+-dontwarn retrofit2.**
+-dontwarn okio.**
+-dontwarn okhttp3.**
 
-# the JS bridge must survive obfuscation: the web layer calls these by name
--keepclassmembers class os.nova.launcher.NovaBridge {
-    @android.webkit.JavascriptInterface <methods>;
+# Gson (نماذج الـ API)
+-keep class com.safa.app.api.** { *; }
+
+# Media3 / ExoPlayer
+-dontwarn androidx.media3.**
+-keep class androidx.media3.** { *; }
+
+# TensorFlow Lite
+-dontwarn org.tensorflow.lite.**
+-keep class org.tensorflow.lite.** { *; }
+-keepclasseswithmembernames class * {
+    @org.tensorflow.lite.support.annotations.** *;
 }
--keep class os.nova.launcher.NovaBridge { *; }
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
-
-# keep entry points the platform instantiates by name
--keep class os.nova.launcher.MainActivity { *; }
--keep class os.nova.launcher.NovaApp { *; }
--keep class os.nova.launcher.NovaBootReceiver { *; }
--keep class os.nova.launcher.NovaUpdateWorker { *; }
-
-# WorkManager instantiates workers reflectively
--keep class * extends androidx.work.Worker
--keep class * extends androidx.work.ListenableWorker
-
--dontwarn org.jetbrains.annotations.**

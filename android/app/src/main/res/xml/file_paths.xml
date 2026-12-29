@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- الملفات الناتجة المحفوظة داخل تخزين التطبيق -->
+    <files-path name="results" path="safa-results/" />
+    <cache-path name="cache" path="safa-temp/" />
+    <external-files-path name="ext_results" path="SafaResults/" />
+</paths>
