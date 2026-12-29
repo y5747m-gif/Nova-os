@@ -34,20 +34,23 @@ jobs:
         with:
           packages: "platforms;android-34 build-tools;34.0.0 platform-tools"
 
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
+      - name: Install Gradle 8.9
+        run: |
+          curl -fsSL -o /tmp/gradle-8.9-bin.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q /tmp/gradle-8.9-bin.zip -d /tmp
+          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+          /tmp/gradle-8.9/bin/gradle --version
 
       - name: Generate Gradle wrapper (not committed in this repo)
         # Generated in an empty directory on purpose: running `gradle wrapper`
         # inside android/ would first evaluate the Android build scripts.
         # The wrapper files are identical either way.
         run: |
-          gradle --version
+          gradle --version || { echo "::error::gradle binary not runnable after manual install"; exit 1; }
           mkdir -p "$RUNNER_TEMP/wrapper-gen"
           cd "$RUNNER_TEMP/wrapper-gen"
-          gradle wrapper --gradle-version 8.9 --distribution-type bin --console=plain
+          gradle wrapper --gradle-version 8.9 --distribution-type bin --console=plain \
+            || { echo "::error::gradle wrapper generation failed in empty dir"; exit 1; }
           mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
           cp gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
           cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$GITHUB_WORKSPACE/android/gradle/wrapper/"
@@ -56,7 +59,22 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --stacktrace --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          echo "gradle-exit=${PIPESTATUS[0]}"
+
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          LOG="${RUNNER_TEMP}/build.log"
+          if [ -f "$LOG" ]; then
+            grep -E "^e: |error:|FAILURE:|What went wrong" "$LOG" | head -8 | \
+              sed 's/%/%25/g' | while IFS= read -r line; do echo "::error::${line:0:500}"; done
+            echo "::error::(full log in the Build debug APK step on github.com)"
+          else
+            echo "::error::build.log not found - build step failed before producing output"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
