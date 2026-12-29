@@ -44,6 +44,18 @@ export default function Player({
   const [speedIdx, setSpeedIdx] = useState(2); // 1x
   const speed = SPEEDS[speedIdx];
 
+  // خلفية المشغّل من صورة المستخدم (تُحفظ في جلسة المتصفح الحالية)
+  const [bg, setBg] = useState(null);
+  const bgInputRef = useRef(null);
+  const onBgPick = (e) => {
+    const f = e.target.files?.[0];
+    if (f) {
+      if (bg) URL.revokeObjectURL(bg);
+      setBg(URL.createObjectURL(f));
+    }
+    e.target.value = '';
+  };
+
   const activeRef = () => audioRefs[mode].current;
   const allRefs = () => [
     audioRefs.original.current,
@@ -169,7 +181,25 @@ export default function Player({
   const hasStems = stems && (stems.drums || stems.bass || stems.other);
 
   return (
-    <div className="card rounded-3xl p-5 sm:p-7">
+    <div
+      className="card rounded-3xl p-5 sm:p-7 relative overflow-hidden"
+      style={
+        bg
+          ? { backgroundImage: `url(${bg})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+          : undefined
+      }
+    >
+      {bg && (
+        <div className="absolute inset-0" style={{ background: 'rgba(4,9,20,0.82)' }} aria-hidden="true" />
+      )}
+      <div className="relative">
+      <input
+        ref={bgInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={onBgPick}
+      />
       {/* Hidden synced audio elements */}
       <audio
         ref={audioRefs.original}
@@ -212,6 +242,29 @@ export default function Player({
         <span className="shrink-0 rounded-full bg-gold-500/15 border border-gold-500/40 text-gold-400 text-xs font-black px-3 py-1.5">
           جاهزة 🎉
         </span>
+      </div>
+
+      {/* خلفية المشغّل من صورة المستخدم */}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => bgInputRef.current?.click()}
+          className="rounded-xl px-4 py-2 text-sm font-black bg-white/5 border border-gold-500/40 text-gold-400 hover:bg-white/10"
+        >
+          🖼️ خلفية من صوري
+        </button>
+        {bg && (
+          <button
+            type="button"
+            onClick={() => {
+              URL.revokeObjectURL(bg);
+              setBg(null);
+            }}
+            className="rounded-xl px-3 py-2 text-sm font-bold bg-white/5 border border-white/15 text-white/70 hover:bg-white/10"
+          >
+            إزالة الخلفية
+          </button>
+        )}
       </div>
 
       {/* 3-way toggle — instant, same position */}
@@ -396,6 +449,7 @@ export default function Player({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

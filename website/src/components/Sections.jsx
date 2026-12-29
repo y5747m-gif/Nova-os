@@ -183,14 +183,14 @@ export function Footer() {
       <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col items-center gap-3 text-center">
         <Logo size={34} />
         <p className="font-bold text-white/70">
-          صَفا — شيل الموسيقى من أي أغنية بضغطة واحدة
+          Sound ASO — مشغّل موسيقى بخلفية من ذوقك، ومع صَفا إزالة موسيقى بضغطة واحدة
         </p>
         <p className="text-sm text-white/45 font-semibold max-w-xl leading-relaxed">
           استخدم صَفا بس مع الأغاني اللي تملك حقوقها أو عندك تصريح بيها. الملفات بتتمسح من
           السيرفر تلقائياً بعد ساعة. الفصل بالذكاء الاصطناعي — الجودة بتختلف من أغنية لأغنية.
         </p>
         <p className="text-xs text-white/35 font-semibold">
-          صَفا © {new Date().getFullYear()} · معمول بحُب للموسيقى 🎵
+          Sound ASO © {new Date().getFullYear()} · صَفا لإزالة الموسيقى · معمول بحُب للموسيقى 🎵
         </p>
       </div>
     </footer>

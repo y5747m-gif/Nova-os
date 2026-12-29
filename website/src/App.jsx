@@ -325,11 +325,12 @@ export default function App() {
             <Logo size={84} withText={false} />
           </div>
           <h1 className="text-4xl sm:text-6xl font-black leading-tight">
-            شيل الموسيقى من أي أغنية
-            <span className="block text-gold-gradient mt-1">بضغطة واحدة</span>
+            مشغّل موسيقى يشبهك
+            <span className="block text-gold-gradient mt-1">خلفية من صورتك • صوت على ذوقك</span>
           </h1>
           <p className="mt-4 text-lg sm:text-xl text-white/65 font-semibold max-w-2xl mx-auto leading-relaxed">
-            اختار أغنية من تليفونك، وذكاء اصطناعي حقيقي هيفصلها لك:
+            شغّل أغانيك، حط صورتك خلفية للمشغّل، واسمع بصوت مضبوط على مزاجك.
+            ومع <b className="text-gold-400">صَفا</b> تقدر كمان تشيل الموسيقى من أي أغنية:
             <b className="text-white"> الصوت بس</b> و<b className="text-white"> الموسيقى بس</b> —
             واسمع الفرق بنفسك لحظة بلحظة.
           </p>
