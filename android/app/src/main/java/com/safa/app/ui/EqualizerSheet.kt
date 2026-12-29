@@ -244,8 +244,8 @@ private fun VerticalEqSlider(
 ) {
     val fraction = ((valueDb + 15f) / 30f).coerceIn(0f, 1f)
     // ألوان الرسم بتتاخد هنا لأن كتلة Canvas مش @Composable context
-    val accentColor = accentColor
-    val accentSoftColor = accentSoftColor
+    val accentColor = MaterialTheme.colorScheme.primary
+    val accentSoftColor = MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         Modifier
             .width(52.dp)
