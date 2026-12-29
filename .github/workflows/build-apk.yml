@@ -40,10 +40,19 @@ jobs:
           gradle-version: "8.9"
 
       - name: Generate Gradle wrapper (not committed in this repo)
-        working-directory: android
+        # Generated in an empty directory on purpose: running `gradle wrapper`
+        # inside android/ would first evaluate the Android build scripts.
+        # The wrapper files are identical either way.
         run: |
-          gradle wrapper --gradle-version 8.9 --distribution-type bin
-          chmod +x gradlew
+          gradle --version
+          mkdir -p "$RUNNER_TEMP/wrapper-gen"
+          cd "$RUNNER_TEMP/wrapper-gen"
+          gradle wrapper --gradle-version 8.9 --distribution-type bin --console=plain
+          mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
+          cp gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
+          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$GITHUB_WORKSPACE/android/gradle/wrapper/"
+          chmod +x "$GITHUB_WORKSPACE/android/gradlew"
+          ls -la "$GITHUB_WORKSPACE/android/gradle/wrapper/"
 
       - name: Build debug APK
         working-directory: android
