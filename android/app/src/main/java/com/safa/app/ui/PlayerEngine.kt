@@ -346,7 +346,7 @@ class PlayerEngine(private val appContext: Context) {
         virtualizer?.let { fx ->
             try {
                 fx.enabled = eq.enabled && eq.virtualizer > 0
-                fx.setStrength(eq.virtualizer.coerceIn(0, 1000))
+                fx.setStrength(eq.virtualizer.coerceIn(0, 1000).toShort())
             } catch (_: Exception) { }
         }
         loudnessEnhancer?.let { fx ->

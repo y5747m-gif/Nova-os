@@ -33,6 +33,9 @@ class SafaPlayer(context: Context) {
     var mode: PlayerMode = PlayerMode.ORIGINAL
         private set
 
+    /** الأوضاع اللي ليها مصدر صوت فعلياً (بتتحدد في setSources). */
+    private var availableModesInternal: Set<PlayerMode> = setOf(PlayerMode.ORIGINAL)
+
     private var onPlayingChanged: ((Boolean) -> Unit)? = null
     private var onEnded: (() -> Unit)? = null
 
@@ -78,13 +81,13 @@ class SafaPlayer(context: Context) {
                 p.prepare()
             }
         }
+        availableModesInternal = map.filterValues { !it.isNullOrBlank() }.keys.toSet()
         // صفّي المواضع على صفر واختر الوضع الابتدائي
         players.values.forEach { it.seekTo(0) }
         mode = if (map[startMode].isNullOrBlank()) PlayerMode.ORIGINAL else startMode
     }
 
-    fun availableModes(): Set<PlayerMode> =
-        players.filter { it.mediaItemCount > 0 }.keys
+    fun availableModes(): Set<PlayerMode> = availableModesInternal
 
     fun activePlayer(): ExoPlayer = players[mode]!!
 
@@ -129,7 +132,7 @@ class SafaPlayer(context: Context) {
      */
     fun switchMode(newMode: PlayerMode) {
         if (newMode == mode) return
-        if (players[newMode]?.mediaItemCount == 0) return
+        if (!availableModesInternal.contains(newMode)) return
         val pos = currentPosition()
         val wasPlaying = isPlaying()
         val rate = activePlayer().playbackParameters.speed

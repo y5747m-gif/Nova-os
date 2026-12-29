@@ -73,7 +73,9 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<SafaUiState> = _state.asStateFlow()
 
     private var workJob: Job? = null
-    private var api by lazy { SafaApiClient.create(app) }
+    private var apiInstance: com.safa.app.api.SafaApi? = null
+    private val api: com.safa.app.api.SafaApi
+        get() = apiInstance ?: SafaApiClient.create(app).also { apiInstance = it }
 
     init {
         _state.update { it.copy(history = HistoryStore.load(app)) }
@@ -164,7 +166,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reloadApi() {
-        api = SafaApiClient.create(app)
+        apiInstance = SafaApiClient.create(app)
         refreshLimits()
     }
 
