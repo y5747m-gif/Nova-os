@@ -8,7 +8,8 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.tensorflow.lite.Interpreter
-import org.tensorflow.lite.support.common.FileUtil
+import java.io.FileInputStream
+import java.nio.channels.FileChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -146,12 +147,21 @@ class LiteSeparator(private val context: Context) {
 
     private fun loadInterpreter(): Interpreter {
         val buffer: MappedByteBuffer = try {
-            FileUtil.loadMappedFile(context, MODEL_ASSET)
+            // mmap لملف النموذج من الـ assets (بديل FileUtil.loadMappedFile)
+            context.assets.openFd(MODEL_ASSET).use { fd ->
+                FileInputStream(fd.fileDescriptor).use { input ->
+                    input.channel.map(
+                        FileChannel.MapMode.READ_ONLY,
+                        fd.startOffset,
+                        fd.declaredLength
+                    )
+                }
+            }
         } catch (e: Exception) {
             throw LiteException("مقدرتش أحمل نموذج الوضع الخفيف: ${e.message}")
         }
         // جرّب GPU أولاً (أسرع بكتير على موبايلات حديثة) وارجع لـ CPU عند أي خطأ.
-        // GpuDelegate يأتي من مكتبة tensorflow-lite-gpu-delegate المضافة في Gradle.
+        // GpuDelegate يأتي من مكتبة tensorflow-lite-gpu المضافة في Gradle.
         fun build(useGpu: Boolean): Interpreter {
             val opts = Interpreter.Options().apply { setNumThreads(4) }
             if (useGpu) {
