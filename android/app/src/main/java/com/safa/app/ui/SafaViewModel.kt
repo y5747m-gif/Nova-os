@@ -16,6 +16,7 @@ import com.safa.app.data.HistoryStore
 import com.safa.app.data.Notifications
 import com.safa.app.data.SongRepository
 import com.safa.app.lite.LiteSeparator
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -217,7 +218,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
 
             // استطلاع الحالة حتى الانتهاء
             var status = api.status(jobId)
-            while (isActive && status.status != "done" && status.status != "error") {
+            while (currentCoroutineContext().isActive && status.status != "done" && status.status != "error") {
                 _state.update {
                     it.copy(
                         serverProgress = status.progress,
