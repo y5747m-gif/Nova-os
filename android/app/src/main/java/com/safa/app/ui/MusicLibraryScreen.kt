@@ -1,0 +1,544 @@
+package com.safa.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.safa.app.data.MusicLibrary
+import com.safa.app.data.MusicTrack
+import com.safa.app.data.Playlist
+import com.safa.app.data.SongRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * مكتبة Sound ASO — قراءة سريعة من الكاش، بحث فوري، ترتيب متنوع،
+ * مجموعات سريعة (مفضلة/أخيرة/أكثر استماعًا)، وقائمة إجراءات لكل أغنية.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MusicLibraryScreen(
+    vm: PlayerViewModel,
+    hasPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenSafa: (MusicTrack) -> Unit,
+    onOpenCollection: (String) -> Unit,
+    onGoNowPlaying: () -> Unit
+) {
+    val context = LocalContext.current
+    val state by vm.uiState.collectAsState()
+    val engineState by vm.playerState.collectAsState()
+    val tracks = vm.filteredTracks()
+
+    var showWallpaper by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "أغانيك على تليفونك", fontSize = 27.sp, fontWeight = FontWeight.Black,
+                    color = Color.White
+                )
+                Text(
+                    if (state.loading) "بنفحص الجهاز بسرعة…"
+                    else "${state.tracks.size} أغنية جاهزة — اختيارك بيشتغل على طول",
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+            IconButton(onClick = { showWallpaper = true }) {
+                Icon(Icons.Filled.Image, contentDescription = "خلفية المشغّل", tint = Gold400, modifier = Modifier.size(28.dp))
+            }
+            IconButton(onClick = { vm.scanTracks() }) {
+                Icon(Icons.Filled.Refresh, contentDescription = "إعادة فحص", tint = Gold400, modifier = Modifier.size(26.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // البحث
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = vm::onSearchChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("دوّر على أغنية أو مطرب أو ألبوم…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Gold400) },
+            trailingIcon = {
+                if (state.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { vm.onSearchChange("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "امسح البحث", tint = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+
+        // الترتيب
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SortMode.values().toList()) { mode ->
+                val active = state.sortMode == mode
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (active) Gold500 else Abyss850,
+                    modifier = Modifier.clickable { vm.setSortMode(mode) }
+                ) {
+                    Text(
+                        mode.label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = if (active) Color(0xFF2A1C00) else Color.White.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // المجموعات السريعة
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickCollectionCard(
+                emoji = "❤️", title = "المفضلة",
+                subtitle = "${state.favorites.size} أغنية",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCollection("favorites") }
+            )
+            QuickCollectionCard(
+                emoji = "🕘", title = "الأخيرة",
+                subtitle = "${state.recents.size} أغنية",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCollection("recents") }
+            )
+            QuickCollectionCard(
+                emoji = "🏆", title = "الأكثر استماعًا",
+                subtitle = "تشغيلاتك",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCollection("top") }
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        when {
+            !hasPermission -> PermissionNeededCard(onRequestPermission)
+            state.loading && tracks.isEmpty() -> {
+                Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = Gold500)
+                        Spacer(Modifier.height(12.dp))
+                        Text("بنقرأ أغاني جهازك…", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+            }
+            tracks.isEmpty() -> EmptyLibraryCard(
+                searching = state.searchQuery.isNotBlank(),
+                onRescan = { vm.scanTracks() }
+            )
+            else -> {
+                if (state.searchQuery.isNotBlank()) {
+                    Text(
+                        "${tracks.size} نتيجة للبحث",
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.5f)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(tracks, key = { it.id }) { track ->
+                        TrackRow(
+                            track = track,
+                            isCurrent = track.id == engineState.currentTrackId,
+                            isPlayingNow = engineState.isPlaying && track.id == engineState.currentTrackId,
+                            isFav = state.favorites.contains(track.id),
+                            plays = state.playCounts[track.id] ?: 0,
+                            playlists = state.playlists,
+                            onPlay = {
+                                vm.playTrack(track, tracks)
+                                onGoNowPlaying()
+                            },
+                            onToggleFav = { vm.toggleFavorite(track.id) },
+                            onOpenSafa = { onOpenSafa(track) },
+                            onAddToPlaylist = { pl -> vm.addTrackToPlaylist(pl.id, track.id) },
+                            onCreatePlaylist = { name ->
+                                vm.createPlaylist(name)
+                                val created = vm.uiState.value.playlists.firstOrNull { it.name == name.trim() }
+                                if (created != null) vm.addTrackToPlaylist(created.id, track.id)
+                            },
+                            onShare = { shareTrack(context, track) }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "استخدم Sound ASO وصَفا بس مع الأغاني اللي عندك حقوق استخدامها.",
+            fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f),
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+        )
+    }
+
+    if (showWallpaper) {
+        ModalBottomSheet(
+            onDismissRequest = { showWallpaper = false },
+            containerColor = Abyss900,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            WallpaperPickerContent(vm)
+        }
+    }
+}
+
+@Composable
+private fun QuickCollectionCard(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.height(76.dp).clip(RoundedCornerShape(18.dp))
+            .background(Abyss850.copy(alpha = 0.85f))
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
+            .clickable { onClick() }
+            .padding(12.dp)
+    ) {
+        Column {
+            Text(emoji, fontSize = 20.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
+            Text(subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun TrackRow(
+    track: MusicTrack,
+    isCurrent: Boolean,
+    isPlayingNow: Boolean,
+    isFav: Boolean,
+    plays: Int,
+    playlists: List<Playlist>,
+    onPlay: () -> Unit,
+    onToggleFav: () -> Unit,
+    onOpenSafa: () -> Unit,
+    onAddToPlaylist: (Playlist) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onShare: () -> Unit
+) {
+    val context = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    val thumb by produceState<Bitmap?>(initialValue = null, track.id) {
+        value = withContext(Dispatchers.IO) { MusicLibrary.thumbnail(context, track, 144) }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth()
+            .border(
+                width = if (isCurrent) 2.dp else 0.dp,
+                color = if (isCurrent) Gold500.copy(alpha = 0.8f) else Color.Transparent,
+                shape = RoundedCornerShape(18.dp)
+            )
+            .clickable { onPlay() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (isCurrent) Abyss850 else Abyss850.copy(alpha = 0.8f)
+        ),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb!!.asImageBitmap(), contentDescription = "غلاف",
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Abyss950),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400)
+                }
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = if (isCurrent) Gold300 else Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    buildString {
+                        append(track.artist)
+                        append(" · ")
+                        append(SongRepository.formatDuration(track.durationSec))
+                        if (plays > 0) append(" · ▶ $plays")
+                    },
+                    fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isPlayingNow) {
+                Text("🔊", fontSize = 16.sp)
+                Spacer(Modifier.width(4.dp))
+            }
+            if (isFav) {
+                Icon(Icons.Filled.Favorite, contentDescription = "مفضلة", tint = Gold500, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(2.dp))
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "خيارات الأغنية", tint = Color.White.copy(alpha = 0.8f))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("▶ تشغيل الآن") },
+                        onClick = { menuOpen = false; onPlay() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isFav) "❤️ إزالة من المفضلة" else "🤍 إضافة للمفضلة") },
+                        onClick = { menuOpen = false; onToggleFav() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("➕ إضافة لقائمة تشغيل") },
+                        onClick = { menuOpen = false; showAddDialog = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("✨ إزالة الموسيقى بصَفا") },
+                        onClick = { menuOpen = false; onOpenSafa() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("🔗 مشاركة") },
+                        onClick = { menuOpen = false; onShare() }
+                    )
+                }
+            }
+        }
+    }
+
+    // حوار إضافة لقائمة
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("إضافة لقائمة تشغيل", fontWeight = FontWeight.Black) },
+            text = {
+                Column {
+                    if (playlists.isEmpty()) {
+                        Text(
+                            "لسه مفيش قوائم تشغيل. اعمل أول قائمة دلوقتي:",
+                            fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f)
+                        )
+                    } else {
+                        playlists.forEach { pl ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onAddToPlaylist(pl)
+                                        showAddDialog = false
+                                    }
+                                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("🎵", fontSize = 20.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(pl.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("${pl.trackIds.size} أغنية", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    TextButton(onClick = {
+                        showAddDialog = false
+                        showCreateDialog = true
+                    }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = Gold400)
+                        Spacer(Modifier.width(6.dp))
+                        Text("قائمة جديدة بهذه الأغنية", fontWeight = FontWeight.Bold, color = Gold400)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("إغلاق") } },
+            containerColor = Abyss850
+        )
+    }
+
+    if (showCreateDialog) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("اسم القائمة الجديدة", fontWeight = FontWeight.Black) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("مثلاً: أغاني الصبح، تمارين…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (name.isNotBlank()) onCreatePlaylist(name)
+                        showCreateDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                ) { Text("إنشاء وإضافة", fontWeight = FontWeight.Black) }
+            },
+            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("إلغاء") } },
+            containerColor = Abyss850
+        )
+    }
+}
+
+@Composable
+private fun PermissionNeededCard(onRequest: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        colors = CardDefaults.cardColors(containerColor = Abyss850),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = Gold400, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "محتاجين إذن الأغاني", fontSize = 20.sp, fontWeight = FontWeight.Black,
+                color = Color.White, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Sound ASO بيقرأ أغاني تليفونك عشان تشغّلها وتفلترها — الإذن للقراءة بس، ومش بيتبعت أي حاجة لأي سيرفر. فحص المكتبة بيتم على جهازك محلياً بسرعة.",
+                fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f), textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onRequest,
+                colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("ادّي الإذن", fontWeight = FontWeight.Black, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyLibraryCard(searching: Boolean, onRescan: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        colors = CardDefaults.cardColors(containerColor = Abyss850),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (searching) "🔍" else "📭", fontSize = 36.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (searching) "مفيش نتائج للبحث ده" else "مفيش أغاني على الجهاز",
+                fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (searching) "جرّب كلمة تانية — البحث فوري على العنوان والمطرب والألبوم."
+                else "لو عندك أغاني في ملفاتك هتظهر هنا بعد إعادة الفحص.",
+                fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center
+            )
+            if (!searching) {
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = onRescan,
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("🔄 إعادة فحص الجهاز", fontWeight = FontWeight.Black)
+                }
+            }
+        }
+    }
+}
+
+private fun shareTrack(context: Context, track: MusicTrack) {
+    try {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/*"
+            putExtra(Intent.EXTRA_STREAM, track.uri)
+            putExtra(Intent.EXTRA_SUBJECT, track.title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "شارك «${track.title}»"))
+    } catch (_: Exception) {
+        // لا يوجد تطبيق مشاركة
+    }
+}

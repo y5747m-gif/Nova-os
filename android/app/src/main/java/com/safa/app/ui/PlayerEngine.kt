@@ -1,0 +1,584 @@
+package com.safa.app.ui
+
+import android.content.Context
+import android.media.AudioManager
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
+import android.media.audiofx.Visualizer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.safa.app.data.EqState
+import com.safa.app.data.MusicTrack
+import com.safa.app.data.PlayerNotifier
+import com.safa.app.data.PlayerStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/** حالة محرك التشغيل — مصدر الحقيقة الوحيد للواجهة. */
+data class EngineState(
+    val queueIds: List<Long> = emptyList(),
+    val currentTrackId: Long = -1L,
+    val currentIndex: Int = -1,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val shuffle: Boolean = false,
+    val speed: Float = 1f,
+    val crossfade: Boolean = false,
+    val crossfadeSec: Int = 4,
+    /** باقي مؤقّت النوم بالملي ثانية — وسالب يعني مطفي */
+    val sleepRemainingMs: Long = -1L,
+    val trackChangedAt: Long = 0L
+)
+
+/** حامل المحرك على مستوى التطبيق — عشان الإشعار يقدر يوصله في أي وقت. */
+object PlayerHolder {
+    @Volatile
+    var engine: PlayerEngine? = null
+
+    fun init(context: Context) {
+        if (engine == null) {
+            engine = PlayerEngine(context.applicationContext)
+        }
+    }
+}
+
+/**
+ * محرك مشغّل Sound ASO.
+ *
+ * - قائمة تشغيل حقيقية على ExoPlayer مع وضعي shuffle/repeat يدويين
+ *   (الترتيب المخلط بيتحسب هنا عشان الواجهة تعرضه صح دايماً).
+ * - وحدة تحكم صوت حقيقية: Equalizer ‏(5 نطاقات) + BassBoost + Virtualizer
+ *   + LoudnessEnhancer على جلسة صوت المشغّل.
+ * - فيجوالايزر حي (Visualizer FFT) للأنيميشن المتزامن مع الصوت.
+ * - انتقال ناعم (Crossfade بالتلاشي) ومؤقّت نوم مع تلاشي تدريجي.
+ * - سرعة تشغيل من 0.5× لحد 2×، وحفظ كل التفضيلات.
+ */
+class PlayerEngine(private val appContext: Context) {
+
+    val player: ExoPlayer = ExoPlayer.Builder(appContext).build()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val audioManager =
+        appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private val _state = MutableStateFlow(EngineState())
+    val state: StateFlow<EngineState> = _state.asStateFlow()
+
+    // القائمة الأساسية وترتيب التشغيل الفعلي (مخلط أو مرتب)
+    private var baseQueue: List<MusicTrack> = emptyList()
+    private var playOrder: List<MusicTrack> = emptyList()
+    private var shuffleOn: Boolean = PlayerStore.loadShuffle(appContext)
+
+    // مؤثرات الصوت
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var visualizer: Visualizer? = null
+    private var lastEq: EqState = PlayerStore.loadEq(appContext)
+    @Volatile
+    private var lastFft: ByteArray? = null
+    private var visualizerWanted: Boolean = false
+
+    // تلاشي ومؤقّت
+    private var sleepDeadlineMs: Long = -1L
+    private var wasFaded: Boolean = false
+
+    init {
+        // استعادة التفضيلات المحفوظة
+        player.repeatMode = PlayerStore.loadRepeatMode(appContext)
+        player.setPlaybackSpeed(PlayerStore.loadSpeed(appContext))
+        _state.update {
+            it.copy(
+                repeatMode = player.repeatMode,
+                shuffle = shuffleOn,
+                speed = player.playbackParameters.speed,
+                crossfade = PlayerStore.loadCrossfade(appContext),
+                crossfadeSec = PlayerStore.loadCrossfadeSec(appContext)
+            )
+        }
+        PlayerBusAttach.register(this)
+
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    ensureEffects()
+                    applyEq(lastEq)
+                }
+                pushState()
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                _state.update {
+                    it.copy(
+                        currentTrackId = currentTrackIdFromPlayer(),
+                        currentIndex = player.currentMediaItemIndex,
+                        trackChangedAt = System.currentTimeMillis()
+                    )
+                }
+                syncNotifier()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                pushState()
+                syncNotifier()
+            }
+        })
+
+        startPositionLoop()
+    }
+
+    // ----------------------------------------------------------------------
+    // القائمة والتشغيل
+    // ----------------------------------------------------------------------
+    fun setQueue(tracks: List<MusicTrack>, startTrackId: Long, autoplay: Boolean = true) {
+        baseQueue = tracks
+        val startTrack = tracks.firstOrNull { it.id == startTrackId } ?: tracks.firstOrNull()
+        buildOrder(pinnedFirstId = startTrack?.id)
+        if (playOrder.isEmpty()) {
+            player.clearMediaItems()
+            _state.update { it.copy(queueIds = emptyList(), currentTrackId = -1, currentIndex = -1) }
+            PlayerNotifier.cancel(appContext)
+            return
+        }
+        val startIndex = playOrder.indexOfFirst { it.id == startTrack?.id }.coerceAtLeast(0)
+        player.setMediaItems(playOrder.map { it.toMediaItem() }, startIndex, 0L)
+        player.playWhenReady = autoplay
+        if (autoplay) player.play()
+        player.volume = 1f
+        wasFaded = false
+        sleepDeadlineMs = -1L
+        _state.update {
+            it.copy(
+                queueIds = playOrder.map { t -> t.id },
+                currentTrackId = startTrack?.id ?: -1L,
+                currentIndex = startIndex,
+                shuffle = shuffleOn,
+                trackChangedAt = System.currentTimeMillis()
+            )
+        }
+        syncNotifier()
+    }
+
+    private fun buildOrder(pinnedFirstId: Long? = null) {
+        playOrder = if (shuffleOn && baseQueue.isNotEmpty()) {
+            val pinned = baseQueue.firstOrNull { it.id == pinnedFirstId }
+            val rest = baseQueue.filter { it.id != pinnedFirstId }.shuffled()
+            if (pinned != null) listOf(pinned) + rest else rest
+        } else {
+            baseQueue
+        }
+    }
+
+    fun playAt(trackId: Long) {
+        val idx = playOrder.indexOfFirst { it.id == trackId }
+        if (idx < 0) return
+        player.seekTo(idx, 0L)
+        player.play()
+        player.volume = 1f
+        wasFaded = false
+        _state.update {
+            it.copy(
+                currentTrackId = trackId,
+                currentIndex = idx,
+                trackChangedAt = System.currentTimeMillis()
+            )
+        }
+        syncNotifier()
+    }
+
+    fun togglePlayPause() {
+        if (player.isPlaying) pause() else play()
+    }
+
+    fun play() {
+        player.play()
+        pushState()
+        syncNotifier()
+    }
+
+    fun pause() {
+        player.pause()
+        pushState()
+        syncNotifier()
+    }
+
+    fun next() {
+        if (playOrder.isEmpty()) return
+        player.seekToNextMediaItem()
+        player.volume = 1f
+        wasFaded = false
+    }
+
+    fun previous() {
+        if (playOrder.isEmpty()) return
+        if (player.currentPosition > 3_000L) {
+            player.seekTo(0L)
+        } else {
+            player.seekToPreviousMediaItem()
+        }
+        player.volume = 1f
+        wasFaded = false
+    }
+
+    fun seekTo(positionMs: Long) {
+        player.seekTo(positionMs.coerceAtLeast(0L))
+        pushState()
+    }
+
+    fun setSpeed(speed: Float) {
+        player.setPlaybackSpeed(speed)
+        PlayerStore.saveSpeed(appContext, speed)
+        _state.update { it.copy(speed = speed) }
+    }
+
+    fun setRepeatMode(mode: Int) {
+        player.repeatMode = mode
+        PlayerStore.saveRepeatMode(appContext, mode)
+        _state.update { it.copy(repeatMode = mode) }
+    }
+
+    /** دورة التكرار: مطفي ← الكل ← واحدة ← مطفي */
+    fun cycleRepeat() {
+        val next = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        setRepeatMode(next)
+    }
+
+    fun setShuffle(on: Boolean) {
+        if (on == shuffleOn && playOrder.isNotEmpty()) {
+            _state.update { it.copy(shuffle = on) }
+            return
+        }
+        shuffleOn = on
+        PlayerStore.saveShuffle(appContext, on)
+        if (playOrder.isEmpty()) {
+            _state.update { it.copy(shuffle = on) }
+            return
+        }
+        // إعادة بناء الترتيب مع تثبيت الأغنية الحالية في مكانها
+        val currentId = currentTrackIdFromPlayer()
+        val pos = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        buildOrder(pinnedFirstId = currentId)
+        val idx = playOrder.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        player.setMediaItems(playOrder.map { it.toMediaItem() }, idx, pos)
+        player.playWhenReady = wasPlaying
+        _state.update {
+            it.copy(
+                queueIds = playOrder.map { t -> t.id },
+                currentIndex = idx,
+                currentTrackId = currentId,
+                shuffle = on
+            )
+        }
+    }
+
+    fun setCrossfade(on: Boolean, sec: Int) {
+        PlayerStore.saveCrossfade(appContext, on)
+        PlayerStore.saveCrossfadeSec(appContext, sec)
+        _state.update { it.copy(crossfade = on, crossfadeSec = sec) }
+    }
+
+    // ----------------------------------------------------------------------
+    // مؤقّت النوم
+    // ----------------------------------------------------------------------
+    fun startSleepTimer(minutes: Int) {
+        sleepDeadlineMs = System.currentTimeMillis() + minutes * 60_000L
+        _state.update { it.copy(sleepRemainingMs = minutes * 60_000L) }
+    }
+
+    fun cancelSleepTimer() {
+        sleepDeadlineMs = -1L
+        _state.update { it.copy(sleepRemainingMs = -1L) }
+    }
+
+    // ----------------------------------------------------------------------
+    // وحدة تحكم الصوت (AudioFX)
+    // ----------------------------------------------------------------------
+    fun applyEq(eq: EqState) {
+        lastEq = eq
+        ensureEffects()
+        val sid = runCatching { player.audioSessionId }.getOrDefault(0)
+        if (sid == 0) return
+
+        equalizer?.let { fx ->
+            try {
+                fx.enabled = eq.enabled
+                val bands = fx.numberOfBands.toInt()
+                val range = fx.bandLevelRange
+                val min = range[0].toInt()
+                val max = range[1].toInt()
+                for (band in 0 until bands) {
+                    val srcIdx = if (bands == 1) 0
+                    else (band * (eq.gains.size - 1) / (bands - 1).coerceAtLeast(1))
+                    val level = eq.gains.getOrElse(srcIdx) { 0f }
+                        .roundToInt().coerceIn(min, max)
+                    fx.setBandLevel(band.toShort(), level.toShort())
+                }
+            } catch (_: Exception) { /* بعض الأجهزة لا تدعم المؤثر بالكامل */ }
+        }
+        bassBoost?.let { fx ->
+            try {
+                fx.enabled = eq.enabled && eq.bass > 0
+                fx.strength = eq.bass.coerceIn(0, 1000).toShort()
+            } catch (_: Exception) { }
+        }
+        virtualizer?.let { fx ->
+            try {
+                fx.enabled = eq.enabled && eq.virtualizer > 0
+                fx.strength = eq.virtualizer.coerceIn(0, 1000).toShort()
+            } catch (_: Exception) { }
+        }
+        loudnessEnhancer?.let { fx ->
+            try {
+                fx.enabled = eq.enabled && eq.loudness > 0
+                fx.setTargetGain(eq.loudness.coerceIn(0, 1500))
+            } catch (_: Exception) { }
+        }
+    }
+
+    fun currentEq(): EqState = lastEq
+
+    private fun ensureEffects() {
+        val sid = runCatching { player.audioSessionId }.getOrDefault(0)
+        if (sid == 0) return
+        if (equalizer == null) {
+            equalizer = try { Equalizer(0, sid) } catch (_: Exception) { null }
+        }
+        if (bassBoost == null) {
+            bassBoost = try { BassBoost(0, sid) } catch (_: Exception) { null }
+        }
+        if (virtualizer == null) {
+            virtualizer = try { Virtualizer(0, sid) } catch (_: Exception) { null }
+        }
+        if (loudnessEnhancer == null) {
+            loudnessEnhancer = try { LoudnessEnhancer(sid) } catch (_: Exception) { null }
+        }
+        if (visualizer == null) {
+            visualizer = try {
+                Visualizer(sid).apply {
+                    captureSize = Visualizer.getCaptureSizeRange()[1]
+                    setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveformDataCapture(v: Visualizer, bytes: ByteArray, samplingRate: Int) {
+                            // نحتاج FFT فقط للفيجوالايزر
+                        }
+
+                        override fun onFftDataCapture(v: Visualizer, bytes: ByteArray, samplingRate: Int) {
+                            lastFft = bytes.copyOf()
+                        }
+                    }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        if (visualizerWanted) {
+            try { visualizer?.enabled = true } catch (_: Exception) { }
+        }
+    }
+
+    /** تفعيل/تعطيل الفيجوالايزر (من الواجهة حسب ظهورها). */
+    fun setVisualizerActive(active: Boolean) {
+        visualizerWanted = active
+        ensureEffects()
+        try {
+            visualizer?.enabled = active
+        } catch (_: Exception) { }
+    }
+
+    /**
+     * قيم أعمدة الفيجوالايزر (0..1) — أو null لو الفيجوالايزر مش متاح،
+     * والواجهة بتعرض أنيميشن زخرفي بدلاً منه.
+     */
+    fun visualizerBars(count: Int = 18): List<Float>? {
+        val fft = lastFft ?: return null
+        val bins = fft.size / 2
+        if (bins < 4) return null
+        val bars = FloatArray(count)
+        for (b in 0 until count) {
+            val p = b.toFloat() / count.toFloat()
+            val bin = (1f + p * p * (bins - 1)).toInt().coerceIn(1, bins - 1)
+            var sum = 0.0
+            var n = 0
+            for (k in bin until minOf(bin + 2, bins)) {
+                val re = fft[k * 2].toInt() and 0xFF
+                val im = fft[k * 2 + 1].toInt() and 0xFF
+                sum += sqrt((re * re + im * im).toDouble())
+                n++
+            }
+            bars[b] = if (n > 0) ((sum / n) / 160.0).toFloat().coerceIn(0f, 1f) else 0f
+        }
+        return bars.toList()
+    }
+
+    // ----------------------------------------------------------------------
+    // مستوى صوت النظام (لإيماءات السحب على الغلاف)
+    // ----------------------------------------------------------------------
+    fun systemVolumePercent(): Int {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return if (max > 0) (cur * 100 / max).coerceIn(0, 100) else 0
+    }
+
+    fun setSystemVolumePercent(percent: Int): Int {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val idx = (max * percent.coerceIn(0, 100) / 100f).roundToInt()
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, idx, 0)
+        return systemVolumePercent()
+    }
+
+    // ----------------------------------------------------------------------
+    // الاستعلامات
+    // ----------------------------------------------------------------------
+    fun currentTrack(): MusicTrack? {
+        val id = _state.value.currentTrackId
+        return playOrder.firstOrNull { it.id == id }
+            ?: baseQueue.firstOrNull { it.id == id }
+    }
+
+    fun queueTracks(): List<MusicTrack> = playOrder
+
+    private fun currentTrackIdFromPlayer(): Long {
+        val mid = player.currentMediaItem?.mediaId ?: return -1L
+        val parsed = mid.toLongOrNull()
+        return parsed ?: _state.value.currentTrackId
+    }
+
+    private fun MusicTrack.toMediaItem(): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(id.toString())
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .setAlbumTitle(album)
+                    .build()
+            )
+            .build()
+
+    // ----------------------------------------------------------------------
+    // حلقة الموضع والتلاشي
+    // ----------------------------------------------------------------------
+    private fun startPositionLoop() {
+        scope.launch {
+            while (true) {
+                delay(250)
+                val dur = player.duration
+                val pos = player.currentPosition
+                handleFades(pos, dur)
+                val sleepRemaining = if (sleepDeadlineMs > 0) {
+                    (sleepDeadlineMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                } else -1L
+                if (sleepDeadlineMs > 0 && sleepRemaining == 0L) {
+                    sleepDeadlineMs = -1L
+                    player.pause()
+                    player.volume = 1f
+                    wasFaded = false
+                }
+                _state.update {
+                    it.copy(
+                        positionMs = pos.coerceAtLeast(0L),
+                        durationMs = if (dur > 0) dur else it.durationMs,
+                        isPlaying = player.isPlaying,
+                        sleepRemainingMs = sleepRemaining
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleFades(pos: Long, dur: Long) {
+        val st = _state.value
+        var target = 1f
+
+        // تلاشي مؤقّت النوم في آخر 3 ثوانٍ
+        if (sleepDeadlineMs > 0) {
+            val remaining = sleepDeadlineMs - System.currentTimeMillis()
+            if (remaining in 0..3_000L) {
+                target = minOf(target, (remaining / 3_000f).coerceIn(0f, 1f))
+            }
+        }
+
+        // تلاشي الانتقال الناعم قبل نهاية الأغنية
+        val fadeMs = st.crossfadeSec * 1000L
+        if (st.crossfade && fadeMs > 0 && dur > 0 &&
+            player.repeatMode != Player.REPEAT_MODE_ONE
+        ) {
+            val hasNext = player.currentMediaItemIndex < playOrder.lastIndex ||
+                player.repeatMode == Player.REPEAT_MODE_ALL
+            val remaining = dur - pos
+            if (hasNext && remaining in 0 until fadeMs) {
+                target = minOf(target, (remaining.toFloat() / fadeMs).coerceIn(0f, 1f))
+            }
+        }
+
+        if (target < 1f) {
+            if (abs(player.volume - target) > 0.02f) player.volume = target
+            wasFaded = true
+        } else if (wasFaded) {
+            player.volume = 1f
+            wasFaded = false
+        }
+    }
+
+    private fun pushState() {
+        _state.update {
+            it.copy(
+                currentTrackId = currentTrackIdFromPlayer(),
+                currentIndex = player.currentMediaItemIndex,
+                isPlaying = player.isPlaying,
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = player.duration.takeIf { d -> d > 0 } ?: it.durationMs,
+                repeatMode = player.repeatMode,
+                speed = player.playbackParameters.speed
+            )
+        }
+    }
+
+    private fun syncNotifier() {
+        val track = currentTrack()
+        if (track == null) {
+            PlayerNotifier.cancel(appContext)
+        } else {
+            PlayerNotifier.update(appContext, track.title, track.artist, player.isPlaying)
+        }
+    }
+
+    /** تحرير الموارد (للعزل الكامل — المحرك عادة يعيش عمر التطبيق). */
+    fun release() {
+        try { equalizer?.release() } catch (_: Exception) { }
+        try { bassBoost?.release() } catch (_: Exception) { }
+        try { virtualizer?.release() } catch (_: Exception) { }
+        try { loudnessEnhancer?.release() } catch (_: Exception) { }
+        try { visualizer?.release() } catch (_: Exception) { }
+        player.release()
+    }
+}
+
+/** ربط المحرك بناقل الإشعار (يُستدعى من المحرك نفسه عند الإنشاء). */
+private object PlayerBusAttach {
+    fun register(engine: PlayerEngine) {
+        com.safa.app.data.PlayerBus.engine = engine
+    }
+}

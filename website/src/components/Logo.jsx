@@ -52,11 +52,11 @@ export default function Logo({ size = 40, withText = true }) {
       </svg>
       {withText && (
         <span className="leading-none">
-          <span className="block text-2xl font-black tracking-tight text-gold-gradient">
-            صَفا
+          <span className="block text-xl font-black tracking-tight text-gold-gradient" dir="ltr">
+            Sound ASO
           </span>
           <span className="block text-[11px] font-semibold text-sea-300/90">
-            مزيل الموسيقى
+            مشغل موسيقى • صَفا
           </span>
         </span>
       )}

@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -121,6 +122,12 @@ import com.safa.app.ui.JobPhase
 import com.safa.app.ui.PlayerMode
 import com.safa.app.ui.SafaPlayer
 import com.safa.app.ui.SafaTheme
+import com.safa.app.ui.CollectionScreen
+import com.safa.app.ui.MusicLibraryScreen
+import com.safa.app.ui.NowPlayingScreen
+import com.safa.app.ui.PlayerViewModel
+import com.safa.app.ui.PlaylistDetailScreen
+import com.safa.app.ui.PlaylistsScreen
 import com.safa.app.ui.SafaViewModel
 import com.safa.app.ui.Sea300
 import com.safa.app.ui.SelectedSong
@@ -130,7 +137,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** مسارات التنقل داخل التطبيق. */
-private enum class Route { LIBRARY, DETAIL, PROCESSING, PLAYER, HISTORY }
+private enum class Route {
+    LIBRARY, NOW_PLAYING, PLAYLISTS, PLAYLIST_DETAIL, COLLECTION,
+    DETAIL, PROCESSING, PLAYER, HISTORY
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -178,9 +188,13 @@ private fun SafaRoot(sharedUri: Uri?) {
     val context = LocalContext.current
     val vm: SafaViewModel = viewModel()
     val state by vm.state.collectAsState()
+    // مشغّل Sound ASO
+    val playerVm: PlayerViewModel = viewModel()
 
     var route by remember { mutableStateOf(Route.LIBRARY) }
     var bottomTab by remember { mutableStateOf(Route.LIBRARY) }
+    var collectionKind by remember { mutableStateOf("favorites") }
+    var playlistDetailId by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(SongRepository.hasAudioPermission(context)) }
 
@@ -188,7 +202,10 @@ private fun SafaRoot(sharedUri: Uri?) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
-        if (granted) vm.loadSongs()
+        if (granted) {
+            vm.loadSongs()
+            playerVm.scanTracks()
+        }
     }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -204,9 +221,22 @@ private fun SafaRoot(sharedUri: Uri?) {
         }
     }
 
-    // لما نوصل إذن — حمّل الأغاني
+    // لما نوصل إذن — حمّل الأغاني (المكتبة السريعة + قائمة صَفا)
     LaunchedEffect(hasPermission) {
-        if (hasPermission) vm.loadSongs()
+        if (hasPermission) {
+            vm.loadSongs()
+            playerVm.scanTracks()
+        }
+    }
+
+    // إذن الإشعارات مرة واحدة (لإشعار المشغّل الثابت وإشعار انتهاء الفصل)
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     // أغنية جت من مشاركة تطبيق تاني
@@ -242,12 +272,12 @@ private fun SafaRoot(sharedUri: Uri?) {
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                "صَفا",
-                                fontSize = 22.sp, fontWeight = FontWeight.Black,
+                                "Sound ASO",
+                                fontSize = 20.sp, fontWeight = FontWeight.Black,
                                 color = Gold400
                             )
                             Text(
-                                "مزيل الموسيقى",
+                                "مشغل موسيقى • صَفا",
                                 fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 color = Sea300
                             )
@@ -265,7 +295,7 @@ private fun SafaRoot(sharedUri: Uri?) {
         bottomBar = {
             NavigationBar(containerColor = Abyss950) {
                 NavigationBarItem(
-                    selected = bottomTab == Route.LIBRARY && route != Route.HISTORY,
+                    selected = route == Route.LIBRARY,
                     onClick = { bottomTab = Route.LIBRARY; route = Route.LIBRARY },
                     icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = null) },
                     label = { Text("الأغاني", fontWeight = FontWeight.Bold) },
@@ -276,10 +306,33 @@ private fun SafaRoot(sharedUri: Uri?) {
                     )
                 )
                 NavigationBarItem(
-                    selected = route == Route.HISTORY || bottomTab == Route.HISTORY,
+                    selected = route == Route.NOW_PLAYING,
+                    onClick = { bottomTab = Route.NOW_PLAYING; route = Route.NOW_PLAYING },
+                    icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                    label = { Text("المشغّل", fontWeight = FontWeight.Bold) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Gold500, selectedTextColor = Gold400,
+                        indicatorColor = Abyss850, unselectedIconColor = Color.White.copy(alpha = 0.6f),
+                        unselectedTextColor = Color.White.copy(alpha = 0.6f)
+                    )
+                )
+                NavigationBarItem(
+                    selected = route == Route.PLAYLISTS || route == Route.PLAYLIST_DETAIL || route == Route.COLLECTION,
+                    onClick = { bottomTab = Route.PLAYLISTS; route = Route.PLAYLISTS },
+                    icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
+                    label = { Text("القوائم", fontWeight = FontWeight.Bold) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Gold500, selectedTextColor = Gold400,
+                        indicatorColor = Abyss850, unselectedIconColor = Color.White.copy(alpha = 0.6f),
+                        unselectedTextColor = Color.White.copy(alpha = 0.6f)
+                    )
+                )
+                NavigationBarItem(
+                    selected = route == Route.HISTORY || route == Route.DETAIL ||
+                        route == Route.PROCESSING || route == Route.PLAYER,
                     onClick = { bottomTab = Route.HISTORY; route = Route.HISTORY },
                     icon = { Icon(Icons.Filled.History, contentDescription = null) },
-                    label = { Text("مكتبتي", fontWeight = FontWeight.Bold) },
+                    label = { Text("صَفا", fontWeight = FontWeight.Bold) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Gold500, selectedTextColor = Gold400,
                         indicatorColor = Abyss850, unselectedIconColor = Color.White.copy(alpha = 0.6f),
@@ -296,26 +349,60 @@ private fun SafaRoot(sharedUri: Uri?) {
                 .padding(padding)
         ) {
             when (route) {
-                Route.LIBRARY -> LibraryScreen(
-                    state = state,
+                Route.LIBRARY -> MusicLibraryScreen(
+                    vm = playerVm,
                     hasPermission = hasPermission,
                     onRequestPermission = {
                         permissionLauncher.launch(SongRepository.audioPermission())
                     },
-                    onSearchChange = vm::onSearchChange,
-                    songs = vm.filteredSongs(),
-                    onSongClick = { song ->
-                        vm.selectDeviceSong(song)
+                    onOpenSafa = { track ->
+                        vm.selectFile(track.uri)
                         route = Route.DETAIL
                     },
-                    onPickFile = {
-                        filePicker.launch(arrayOf("audio/*"))
+                    onOpenCollection = { kind ->
+                        collectionKind = kind
+                        route = Route.COLLECTION
+                    },
+                    onGoNowPlaying = { route = Route.NOW_PLAYING }
+                )
+                Route.NOW_PLAYING -> NowPlayingScreen(
+                    vm = playerVm,
+                    onOpenSafa = { track ->
+                        vm.selectFile(track.uri)
+                        route = Route.DETAIL
+                    },
+                    onGoLibrary = { route = Route.LIBRARY }
+                )
+                Route.PLAYLISTS -> PlaylistsScreen(
+                    vm = playerVm,
+                    onOpenPlaylist = { id ->
+                        playlistDetailId = id
+                        route = Route.PLAYLIST_DETAIL
+                    },
+                    onOpenCollection = { kind ->
+                        collectionKind = kind
+                        route = Route.COLLECTION
                     }
+                )
+                Route.PLAYLIST_DETAIL -> PlaylistDetailScreen(
+                    vm = playerVm,
+                    playlistId = playlistDetailId,
+                    onBack = { route = Route.PLAYLISTS },
+                    onGoNowPlaying = { route = Route.NOW_PLAYING }
+                )
+                Route.COLLECTION -> CollectionScreen(
+                    vm = playerVm,
+                    kind = collectionKind,
+                    onBack = { route = Route.PLAYLISTS },
+                    onGoNowPlaying = { route = Route.NOW_PLAYING }
                 )
                 Route.DETAIL -> {
                     val sel = state.selected
                     if (sel == null) {
-                        LaunchedEffect(Unit) { route = Route.LIBRARY }
+                        // بنجهّز بيانات الملف المنتقى (من المشغّل أو مشاركة)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Gold500)
+                        }
                     } else {
                         DetailScreen(
                             state = state, selected = sel,
@@ -392,178 +479,6 @@ private fun SafaStarLogo(size: androidx.compose.ui.unit.Dp) {
         }
         drawPath(path, Gold500)
         drawCircle(Gold300, radius = outer * 0.16f, center = Offset(cx, cy))
-    }
-}
-
-// ===========================================================================
-// شاشة المكتبة (أغاني الجهاز)
-// ===========================================================================
-
-@Composable
-private fun LibraryScreen(
-    state: com.safa.app.ui.SafaUiState,
-    hasPermission: Boolean,
-    onRequestPermission: () -> Unit,
-    onSearchChange: (String) -> Unit,
-    songs: List<DeviceSong>,
-    onSongClick: (DeviceSong) -> Unit,
-    onPickFile: () -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "اختار أغنية من تليفونك",
-            fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White
-        )
-        Text(
-            "هنشيل الموسيقى منها بضغطة واحدة — ونرجّع لك الصوت بس والموسيقى بس.",
-            fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.65f)
-        )
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = onSearchChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("دوّر على أغنية أو مطرب…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Gold400) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp)
-        )
-        Spacer(Modifier.height(12.dp))
-
-        Button(
-            onClick = onPickFile,
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
-        ) {
-            Icon(Icons.Filled.FolderOpen, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("اختار ملف صوت من الجهاز", fontSize = 17.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.height(16.dp))
-
-        when {
-            !hasPermission -> PermissionCard(onRequestPermission)
-            state.songsLoading -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Gold500)
-            }
-            songs.isEmpty() -> EmptyCard(
-                "📭 مفيش أغاني على الجهاز",
-                if (state.searchQuery.isBlank()) "لو عندك أغاني في ملفاتك، اختارها بالزر اللي فوق."
-                else "مفيش نتائج للبحث ده. جرّب كلمة تانية."
-            )
-            else -> {
-                Text(
-                    "${songs.size} أغنية على تليفونك",
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.55f)
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                    items(songs, key = { it.id }) { song ->
-                        SongRow(song, onClick = { onSongClick(song) })
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "استخدم صَفا بس مع الأغاني اللي عندك حقوق استخدامها. الملفات بتتمسح من السيرفر بعد ساعة.",
-            fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f),
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun PermissionCard(onRequest: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Abyss850),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = Gold400, modifier = Modifier.size(40.dp))
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "محتاجين إذن الأغاني",
-                fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "صَفا بيقرأ أغاني تليفونك عشان تختار منها. الإذن ده للقراءة بس، ومش بيتبعت أي حاجة من غير ما تضغط «افصل».",
-                fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f), textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = onRequest,
-                colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00)),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text("ادّي الإذن", fontWeight = FontWeight.Black, fontSize = 16.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyCard(title: String, subtitle: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Abyss850),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
-            Spacer(Modifier.height(6.dp))
-            Text(subtitle, fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center)
-        }
-    }
-}
-
-@Composable
-private fun SongRow(song: DeviceSong, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val art by produceState<Bitmap?>(initialValue = null, song.uri) {
-        value = withContext(Dispatchers.IO) { SongRepository.loadCoverArt(context, song.uri) }
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Abyss850.copy(alpha = 0.85f)),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (art != null) {
-                Image(
-                    art!!.asImageBitmap(), contentDescription = "غلاف",
-                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Abyss850),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    song.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    song.artist + " · " + SongRepository.formatDuration(song.durationSec),
-                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(Icons.Filled.Add, contentDescription = "افصل", tint = Gold500)
-        }
     }
 }
 

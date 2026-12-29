@@ -13,8 +13,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- إشعار «خلصنا فصل الأغنية» -->
+    <!-- إشعار «خلصنا فصل الأغنية» + إشعار المشغّل الثابت -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- وحدة تحكم الصوت (EQ) والفيجوالايزر الحي على صوت المشغّل نفسه -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
         android:name=".SafaApp"
@@ -47,6 +50,18 @@
             </intent-filter>
 
         </activity>
+
+        <!-- أزرار إشعار المشغّل الثابت (تشغيل/إيقاف/التالي/السابق) -->
+        <receiver
+            android:name=".data.MediaActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.safa.app.action.PLAY_PAUSE" />
+                <action android:name="com.safa.app.action.NEXT" />
+                <action android:name="com.safa.app.action.PREVIOUS" />
+                <action android:name="com.safa.app.action.STOP" />
+            </intent-filter>
+        </receiver>
 
         <!-- مشاركة/فتح الملفات الناتجة بأمان -->
         <provider

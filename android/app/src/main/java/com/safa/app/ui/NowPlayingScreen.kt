@@ -1,0 +1,950 @@
+package com.safa.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import com.safa.app.data.Lyrics
+import com.safa.app.data.MusicLibrary
+import com.safa.app.data.MusicTrack
+import com.safa.app.data.SongRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/**
+ * شاشة «يُشغَّل الآن» — قلب Sound ASO:
+ * خلفية المستخدم/المموّهة، غلاف نابض، فيجوالايزر حي، إيماءات سحب
+ * (يمين/يسار = تنقّل، فوق/تحت = مستوى الصوت)، كلمات متزامنة،
+ * وحدة تحكم صوت، طابور، مؤقّت نوم، سرعة، ومشاركة — وصَفا جاهزة من القائمة.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
+@Composable
+fun NowPlayingScreen(
+    vm: PlayerViewModel,
+    onOpenSafa: (MusicTrack) -> Unit,
+    onGoLibrary: () -> Unit
+) {
+    val context = LocalContext.current
+    val engineState by vm.playerState.collectAsState()
+    val uiState by vm.uiState.collectAsState()
+    val engine = vm.engine
+
+    val track = vm.trackById(engineState.currentTrackId)
+
+    var showEq by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showWallpaper by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var showLyricsAdd by remember { mutableStateOf(false) }
+    var lrcDraft by remember { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    // الفيجوالايزر يشتغل بس وشاشة المشغّل ظاهرة (توفير بطارية)
+    DisposableEffect(Unit) {
+        engine.setVisualizerActive(true)
+        onDispose { engine.setVisualizerActive(false) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        WallpaperBackground(vm, Modifier.fillMaxSize())
+
+        if (track == null) {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400, modifier = Modifier.size(64.dp))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "لسه ما اختارتش أغنية", fontSize = 22.sp, fontWeight = FontWeight.Black,
+                    color = Color.White, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "روح المكتبة واختار أي أغنية — هتشتغل هنا على طول، بالخلفية والغلاف اللي يعجبوك.",
+                    fontSize = 15.sp, color = Color.White.copy(alpha = 0.65f), textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = onGoLibrary,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                ) {
+                    Text("🎵 روح المكتبة", fontWeight = FontWeight.Black, fontSize = 16.sp)
+                }
+            }
+            return@Box
+        }
+
+        val isPlaying = engineState.isPlaying
+        val isFav = uiState.favorites.contains(track.id)
+        val favScale by animateFloatAsState(
+            targetValue = if (isFav) 1.18f else 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+            label = "fav"
+        )
+
+        // الكلمات (تتحمّل من المحفوظ أو ملف .lrc مجاور)
+        val lyricsLines by produceState(
+            initialValue = emptyList(),
+            key1 = track.id,
+            key2 = uiState.lyricsVersion
+        ) {
+            value = withContext(Dispatchers.IO) { Lyrics.loadForTrack(context, track) }
+        }
+        val currentLineIdx = remember(lyricsLines, engineState.positionMs) {
+            Lyrics.indexAt(lyricsLines, engineState.positionMs)
+        }
+        val lyricsListState = rememberLazyListState()
+        LaunchedEffect(currentLineIdx) {
+            if (currentLineIdx >= 0) {
+                lyricsListState.animateScrollToItem(currentLineIdx.coerceAtLeast(0))
+            }
+        }
+
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // الشريط العلوي
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onGoLibrary) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع للمكتبة", tint = Gold400)
+                }
+                Text(
+                    "يُشغَّل الآن", fontSize = 17.sp, fontWeight = FontWeight.Black,
+                    color = Color.White, modifier = Modifier.weight(1f), textAlign = TextAlign.Center
+                )
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "خيارات", tint = Color.White)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("✨ إزالة الموسيقى بصَفا — الصوت بس") },
+                            onClick = { menuOpen = false; onOpenSafa(track) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🎤 شارك الصوت بس (بعد الفصل بصَفا)") },
+                            onClick = { menuOpen = false; onOpenSafa(track) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🖼️ تغيير الخلفية") },
+                            onClick = { menuOpen = false; showWallpaper = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("📝 إضافة كلمات (LRC)") },
+                            onClick = {
+                                menuOpen = false
+                                lrcDraft = ""
+                                showLyricsAdd = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🔗 مشاركة الأغنية الأصلية") },
+                            onClick = { menuOpen = false; shareTrack(context, track) }
+                        )
+                    }
+                }
+            }
+
+            // الغلاف أو الكلمات — بأنيميشن انتقال عند تغيّر الأغنية
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedContent(
+                    targetState = track.id,
+                    transitionSpec = {
+                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                            (slideOutHorizontally { -it / 3 } + fadeOut())
+                    },
+                    label = "trackChange"
+                ) { _ ->
+                    if (showLyrics) {
+                        LyricsView(
+                            lines = lyricsLines,
+                            currentIndex = currentLineIdx,
+                            listState = lyricsListState,
+                            onAddLyrics = { lrcDraft = ""; showLyricsAdd = true }
+                        )
+                    } else {
+                        ArtworkWithGestures(
+                            track = track,
+                            playing = isPlaying,
+                            engine = engine
+                        )
+                    }
+                }
+            }
+
+            // الفيجوالايزر الحي
+            VisualizerBars(engine = engine, playing = isPlaying)
+            Spacer(Modifier.height(10.dp))
+
+            // العنوان والمطرب والمفضلة
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    track.title, fontSize = 23.sp, fontWeight = FontWeight.Black,
+                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    track.artist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    color = Sea300, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vm.toggleFavorite(track.id) }) {
+                    if (isFav) {
+                        Icon(
+                            Icons.Filled.Favorite, contentDescription = "في المفضلة",
+                            tint = Gold500, modifier = Modifier.size(26.dp * favScale)
+                        )
+                    } else {
+                        Icon(
+                            Icons.Filled.FavoriteBorder, contentDescription = "أضِف للمفضلة",
+                            tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Text(
+                    if (uiState.playCounts[track.id] != null) "اتسمعت ${uiState.playCounts[track.id]} مرة" else "اسمعها أول مرة دلوقتي",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold
+                )
+            }
+
+            // شريط التقدم
+            val duration = engineState.durationMs
+            val position = engineState.positionMs
+            Slider(
+                value = if (duration > 0) (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f,
+                onValueChange = { ratio -> engine.seekTo((ratio * duration).toLong()) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = SliderDefaults.colors(
+                    thumbColor = Gold400,
+                    activeTrackColor = Gold500,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                )
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    SongRepository.formatDuration((position / 1000).toInt()),
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "-${SongRepository.formatDuration(((duration - position).coerceAtLeast(0) / 1000).toInt())}",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Bold
+                )
+                Text(
+                    SongRepository.formatDuration((duration / 1000).toInt()),
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+
+            // أزرار التحكم الرئيسية
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { engine.setShuffle(!engineState.shuffle) }) {
+                    Icon(
+                        Icons.Filled.Shuffle, contentDescription = "تشغيل عشوائي",
+                        tint = if (engineState.shuffle) Gold400 else Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                IconButton(onClick = { engine.previous() }) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = "السابقة", tint = Color.White, modifier = Modifier.size(36.dp))
+                }
+                Box(
+                    Modifier.size(74.dp).shadow(12.dp, CircleShape).clip(CircleShape)
+                        .background(Gold500)
+                        .clickable { engine.togglePlayPause() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
+                        tint = Color(0xFF2A1C00), modifier = Modifier.size(42.dp)
+                    )
+                }
+                IconButton(onClick = { engine.next() }) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = "التالية", tint = Color.White, modifier = Modifier.size(36.dp))
+                }
+                IconButton(onClick = { engine.cycleRepeat() }) {
+                    val mode = engineState.repeatMode
+                    Icon(
+                        if (mode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                        contentDescription = "التكرار",
+                        tint = if (mode != Player.REPEAT_MODE_OFF) Gold400 else Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // صف الإجراءات الثانوي
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ActionItem(
+                    icon = { tint ->
+                        Icon(Icons.Filled.Lyrics, contentDescription = "الكلمات", tint = tint, modifier = Modifier.size(24.dp))
+                    },
+                    label = "كلمات",
+                    active = showLyrics,
+                    onClick = { showLyrics = !showLyrics }
+                )
+                ActionItem(
+                    icon = { tint ->
+                        Icon(Icons.Filled.GraphicEq, contentDescription = "وحدة الصوت", tint = tint, modifier = Modifier.size(24.dp))
+                    },
+                    label = "الصوت",
+                    active = uiState.eq.enabled && uiState.eq.preset != "flat",
+                    onClick = { showEq = true }
+                )
+                ActionItem(
+                    icon = { tint ->
+                        Icon(Icons.Filled.QueueMusic, contentDescription = "قائمة التشغيل", tint = tint, modifier = Modifier.size(24.dp))
+                    },
+                    label = "القائمة",
+                    active = false,
+                    onClick = { showQueue = true }
+                )
+                ActionItem(
+                    icon = { tint ->
+                        Icon(Icons.Filled.Bedtime, contentDescription = "مؤقّت النوم", tint = tint, modifier = Modifier.size(24.dp))
+                    },
+                    label = if (engineState.sleepRemainingMs > 0)
+                        formatSleep(engineState.sleepRemainingMs) else "نوم",
+                    active = engineState.sleepRemainingMs > 0,
+                    onClick = { showSleep = true }
+                )
+                ActionItem(
+                    icon = { tint ->
+                        Icon(Icons.Filled.Image, contentDescription = "الخلفية", tint = tint, modifier = Modifier.size(24.dp))
+                    },
+                    label = "خلفية",
+                    active = uiState.wallpaperMode == "custom",
+                    onClick = { showWallpaper = true }
+                )
+                // السرعة
+                Box(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Abyss850.copy(alpha = 0.7f))
+                        .clickable { cycleSpeed(engine, engineState.speed) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        speedLabel(engineState.speed), fontSize = 13.sp,
+                        fontWeight = FontWeight.Black, color = Gold400
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "اسحب على الغلاف يمين/يسار للتنقل بين الأغاني • فوق/تحت لرفع وتنزيل الصوت",
+                fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f), textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    // ---------------- النوافذ السفلية ----------------
+    if (showEq) {
+        ModalBottomSheet(
+            onDismissRequest = { showEq = false },
+            containerColor = Abyss900,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            EqualizerContent(vm)
+        }
+    }
+
+    if (showWallpaper) {
+        ModalBottomSheet(
+            onDismissRequest = { showWallpaper = false },
+            containerColor = Abyss900,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            WallpaperPickerContent(vm)
+        }
+    }
+
+    if (showQueue) {
+        ModalBottomSheet(
+            onDismissRequest = { showQueue = false },
+            containerColor = Abyss900,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            QueueSheet(
+                vm = vm,
+                currentTrackId = engineState.currentTrackId,
+                onPlay = { id -> engine.playAt(id); showQueue = false }
+            )
+        }
+    }
+
+    if (showSleep) {
+        SleepTimerDialog(
+            activeRemainingMs = engineState.sleepRemainingMs,
+            onPick = { minutes -> vm.startSleepTimer(minutes); showSleep = false },
+            onCancelTimer = { vm.cancelSleepTimer(); showSleep = false },
+            onDismiss = { showSleep = false }
+        )
+    }
+
+    if (showLyricsAdd) {
+        AlertDialog(
+            onDismissRequest = { showLyricsAdd = false },
+            title = { Text("إضافة كلمات الأغنية", fontWeight = FontWeight.Black) },
+            text = {
+                Column {
+                    Text(
+                        "الصق كلمات بصيغة LRC — كل سطر بيبدأ بوقته زي [00:12.50] نص السطر.\nمثال:\n[00:00.00] مطلع الأغنية\n[00:05.25] السطر اللي بعده",
+                        fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = lrcDraft,
+                        onValueChange = { lrcDraft = it },
+                        modifier = Modifier.fillMaxWidth().height(180.dp),
+                        placeholder = { Text("[00:00.00] اكتب أو الصق الكلمات هنا…") }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.saveLyrics(track.id, lrcDraft)
+                        showLyricsAdd = false
+                        showLyrics = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                ) { Text("حفظ الكلمات", fontWeight = FontWeight.Black) }
+            },
+            dismissButton = { TextButton(onClick = { showLyricsAdd = false }) { Text("إلغاء") } },
+            containerColor = Abyss850
+        )
+    }
+}
+
+@Composable
+private fun ActionItem(
+    icon: @Composable (Color) -> Unit,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() }.padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        icon(if (active) Gold400 else Color.White.copy(alpha = 0.8f))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = if (active) Gold400 else Color.White.copy(alpha = 0.6f)
+        )
+    }
+}
+
+/** غلاف الأغنية مع إيماءات السحب (تنقّل + مستوى صوت) ونبض خفيف أثناء التشغيل. */
+@Composable
+private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: PlayerEngine) {
+    val context = LocalContext.current
+    val art by produceState<Bitmap?>(initialValue = null, track.id) {
+        value = withContext(Dispatchers.IO) { MusicLibrary.thumbnail(context, track, 480) }
+    }
+
+    var volPercent by remember { mutableIntStateOf(engine.systemVolumePercent()) }
+    var showVolHud by remember { mutableStateOf(false) }
+    LaunchedEffect(showVolHud) {
+        if (showVolHud) {
+            delay(900)
+            showVolHud = false
+        }
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (playing) 1.045f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "artworkPulse"
+    )
+
+    Box(
+        Modifier.size(272.dp).clip(RoundedCornerShape(28.dp))
+            .border(1.5.dp, if (playing) Gold500.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+            .shadow(if (playing) 18.dp else 6.dp, RoundedCornerShape(28.dp))
+            .pointerInput(track.id) {
+                var totalX = 0f
+                var volAccum = 0f
+                detectDragGestures(
+                    onDragStart = { totalX = 0f; volAccum = 0f },
+                    onDragEnd = {
+                        when {
+                            totalX < -130f -> engine.next()
+                            totalX > 130f -> engine.previous()
+                        }
+                        showVolHud = false
+                    },
+                    onDragCancel = { showVolHud = false },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        totalX += amount.x
+                        volAccum += -amount.y
+                        if (volAccum > 30f) {
+                            volPercent = engine.setSystemVolumePercent(volPercent + 5)
+                            showVolHud = true
+                            volAccum = 0f
+                        } else if (volAccum < -30f) {
+                            volPercent = engine.setSystemVolumePercent(volPercent - 5)
+                            showVolHud = true
+                            volAccum = 0f
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (art != null) {
+            Image(
+                bitmap = art!!.asImageBitmap(),
+                contentDescription = "غلاف ${track.title}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF14305F), Color(0xFF0A1730), Color(0xFF040914))
+                    )
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400, modifier = Modifier.size(96.dp))
+            }
+        }
+
+        // طبقة زجاجية خفيفة من فوق
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Black.copy(alpha = 0.22f))
+                )
+            )
+        )
+
+        // مؤشر مستوى الصوت (HUD) أثناء السحب العمودي
+        AnimatedVisibility(visible = showVolHud) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("🔊 $volPercent٪", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Gold300)
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier.width(120.dp).height(6.dp).clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.25f))
+                    ) {
+                        Box(
+                            Modifier.height(6.dp).width((120f * volPercent / 100f).dp)
+                                .clip(RoundedCornerShape(50)).background(Gold500)
+                        )
+                    }
+                }
+            }
+        }
+
+        // نبض خفيف على الحواف أثناء التشغيل (نفس مقياس الغلاف المضغوط بصرياً عبر الظل أعلاه)
+        if (playing) {
+            Box(
+                Modifier.fillMaxSize().border(3.dp, Gold500.copy(alpha = 0.25f * scale), RoundedCornerShape(28.dp))
+            )
+        }
+    }
+}
+
+/** أعمدة الفيجوالايزر الحقيقية (FFT) — أو أنيميشن احتياطي سلس عند غيابها. */
+@Composable
+private fun VisualizerBars(engine: PlayerEngine, playing: Boolean) {
+    var heights by remember { mutableStateOf(List(18) { 0.18f }) }
+    LaunchedEffect(playing) {
+        while (true) {
+            delay(70)
+            val real = engine.visualizerBars(18)
+            val now = System.currentTimeMillis()
+            val targets = List(18) { i ->
+                when {
+                    real != null && playing -> (0.12f + real[i] * 0.88f)
+                    playing -> 0.3f + 0.45f * abs(sin(now / 210.0 + i * 0.85)).toFloat()
+                    else -> 0.12f + 0.05f * abs(sin(now / 500.0 + i)).toFloat()
+                }
+            }
+            heights = heights.mapIndexed { i, old -> old + (targets[i] - old) * 0.4f }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().height(52.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        heights.forEachIndexed { i, h ->
+            val gold = i % 3 == 0
+            Box(
+                Modifier.width(5.dp).height(((h.coerceIn(0.08f, 1f)) * 46).dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (gold) Gold500 else Sea300.copy(alpha = 0.85f))
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+    }
+}
+
+/** عرض الكلمات المتزامنة مع تمرير تلقائي للسطر الحالي. */
+@Composable
+private fun LyricsView(
+    lines: List<Lyrics.Line>,
+    currentIndex: Int,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onAddLyrics: () -> Unit
+) {
+    if (lines.isEmpty()) {
+        Box(Modifier.size(272.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("📝", fontSize = 40.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "مفيش كلمات محفوظة للأغنية دي",
+                    fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "ضيف كلمات LRC مرة واحدة وهتظهر متزامنة مع الصوت، أو حط ملف .lrc جنب الأغنية.",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = onAddLyrics,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                ) {
+                    Text("إضافة كلمات", fontWeight = FontWeight.Black)
+                }
+            }
+        }
+        return
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().height(290.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 90.dp)
+    ) {
+        itemsIndexed(lines) { idx, line ->
+            val active = idx == currentIndex
+            val scale by animateFloatAsState(
+                targetValue = if (active) 1.12f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy),
+                label = "lyricScale"
+            )
+            Text(
+                line.text,
+                fontSize = (if (active) 19 else 15).sp * scale,
+                fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold,
+                color = if (active) Gold300 else Color.White.copy(alpha = 0.55f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+/** ورقة قائمة التشغيل الحالية (بالترتيب الفعلي المسموع). */
+@Composable
+private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long) -> Unit) {
+    val engineState by vm.playerState.collectAsState()
+    val queue = remember(engineState.queueIds) { vm.engine.queueTracks() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(
+            "قائمة التشغيل (${queue.size})",
+            fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White
+        )
+        Text(
+            if (engineState.shuffle) "ترتيب عشوائي شغال دلوقتي" else "بالترتيب الأصلي",
+            fontSize = 13.sp, color = Sea300, fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(Abyss850.copy(alpha = 0.8f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "🌊 انتقال ناعم (Crossfade)",
+                    fontSize = 15.sp, fontWeight = FontWeight.Black, color = Color.White
+                )
+                Text(
+                    "الصوت يوطى ويعلى بسلاسة بين الأغاني بدل القطع المفاجئ",
+                    fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f)
+                )
+            }
+            Switch(
+                checked = engineState.crossfade,
+                onCheckedChange = { on ->
+                    vm.engine.setCrossfade(on, engineState.crossfadeSec)
+                }
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(Modifier.height(420.dp)) {
+            items(queue, key = { it.id }) { t ->
+                val isCurrent = t.id == currentTrackId
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (isCurrent) Gold500.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { onPlay(t.id) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isCurrent && engineState.isPlaying) {
+                        Text("🔊", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t.title, fontSize = 15.sp,
+                            fontWeight = if (isCurrent) FontWeight.Black else FontWeight.Bold,
+                            color = if (isCurrent) Gold300 else Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            t.artist + " · " + SongRepository.formatDuration(t.durationSec),
+                            fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun SleepTimerDialog(
+    activeRemainingMs: Long,
+    onPick: (Int) -> Unit,
+    onCancelTimer: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = listOf(5, 10, 15, 30, 45, 60)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("مؤقّت النوم 😴", fontWeight = FontWeight.Black) },
+        text = {
+            Column {
+                val active = activeRemainingMs > 0
+                Text(
+                    if (active) "المؤقّت شغال — فاضل ${formatSleep(activeRemainingMs)}\nوالصوت هيوطى تدريجياً وبعدين يقف."
+                    else "اختار بعد قد ايه الصوت يقف بالتلاشي — مثالي قبل النوم من غير ما الأغنية تقطع فجأة.",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f)
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    options.take(3).forEach { m ->
+                        SleepChip("$m د", active = false) { onPick(m) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    options.drop(3).forEach { m ->
+                        SleepChip("$m د", active = false) { onPick(m) }
+                    }
+                }
+                if (active) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = onCancelTimer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("إلغاء المؤقّت", fontWeight = FontWeight.Bold, color = Color(0xFFFF8A80))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } },
+        containerColor = Abyss850
+    )
+}
+
+@Composable
+private fun SleepChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+            .background(if (active) Gold500 else Abyss950.copy(alpha = 0.6f))
+            .border(1.dp, if (active) Gold500 else Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Black, color = if (active) Color(0xFF2A1C00) else Color.White)
+    }
+}
+
+private fun cycleSpeed(engine: PlayerEngine, current: Float) {
+    val idx = SPEEDS.indexOfFirst { abs(it - current) < 0.01f }
+    val next = SPEEDS[(idx + 1).mod(SPEEDS.size)]
+    engine.setSpeed(next)
+}
+
+private fun speedLabel(speed: Float): String =
+    if (speed == 1f) "1×" else "${speed}×"
+
+private fun formatSleep(ms: Long): String {
+    val totalSec = (ms / 1000).toInt().coerceAtLeast(0)
+    val m = totalSec / 60
+    val s = totalSec % 60
+    return if (m > 0) "$m:${s.toString().padStart(2, '0')}" else "${s}ث"
+}
+
+private fun shareTrack(context: Context, track: MusicTrack) {
+    try {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/*"
+            putExtra(Intent.EXTRA_STREAM, track.uri)
+            putExtra(Intent.EXTRA_SUBJECT, track.title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "شارك «${track.title}»"))
+    } catch (_: Exception) {
+        // لا يوجد تطبيق مشاركة متاح
+    }
+}

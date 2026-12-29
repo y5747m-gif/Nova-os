@@ -1,0 +1,280 @@
+package com.safa.app.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** قائمة تشغيل ينشئها المستخدم. */
+data class Playlist(
+    val id: String,
+    val name: String,
+    val trackIds: List<Long>,
+    val createdAt: Long
+)
+
+/** حالة وحدة تحكم الصوت (EQ + المؤثرات) المحفوظة. */
+data class EqState(
+    val enabled: Boolean = true,
+    /** 5 نطاقات بالميلي‌بيْل (mB): 60Hz · 250 · 1k · 4k · 16k */
+    val gains: List<Float> = listOf(0f, 0f, 0f, 0f, 0f),
+    /** تعزيز البيز 0..1000 */
+    val bass: Int = 0,
+    /** المحيط الافتراضي (Virtualizer) 0..1000 */
+    val virtualizer: Int = 0,
+    /** رفع مستوى الصوت (Loudness) بالميلي‌بيْل */
+    val loudness: Int = 0,
+    val preset: String = "flat"
+)
+
+/**
+ * بيانات مشغّل Sound ASO المحلية: مفضلة، قوائم تشغيل، عدادات تشغيل،
+ * أخيرًا استُمع، إعدادات الصوت، الخلفية، وتفضيلات التشغيل — كلها JSON
+ * في SharedPreferences (نفس نمط HistoryStore).
+ */
+object PlayerStore {
+    private const val PREFS = "safa_player"
+
+    // ----------------------------------------------------------------------
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ----------------------------------------------------------------------
+    // المفضلة
+    // ----------------------------------------------------------------------
+    fun loadFavorites(context: Context): Set<Long> {
+        val raw = prefs(context).getString("favorites", null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.optLong(i)) }
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private fun saveFavorites(context: Context, favs: Set<Long>) {
+        val arr = JSONArray()
+        favs.forEach { arr.put(it) }
+        prefs(context).edit().putString("favorites", arr.toString()).apply()
+    }
+
+    /** يقلب حالة المفضلة ويرجع الحالة الجديدة. */
+    fun toggleFavorite(context: Context, trackId: Long): Boolean {
+        val favs = loadFavorites(context).toMutableSet()
+        val now = if (!favs.add(trackId)) {
+            favs.remove(trackId)
+            false
+        } else true
+        saveFavorites(context, favs)
+        return now
+    }
+
+    // ----------------------------------------------------------------------
+    // قوائم التشغيل
+    // ----------------------------------------------------------------------
+    fun loadPlaylists(context: Context): List<Playlist> {
+        val raw = prefs(context).getString("playlists", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = mutableListOf<Playlist>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val ids = mutableListOf<Long>()
+                o.optJSONArray("trackIds")?.let { a ->
+                    for (j in 0 until a.length()) ids += a.optLong(j)
+                }
+                out += Playlist(
+                    id = o.optString("id"),
+                    name = o.optString("name", "قائمة بدون اسم"),
+                    trackIds = ids,
+                    createdAt = o.optLong("createdAt")
+                )
+            }
+            out.filter { it.id.isNotBlank() }.sortedByDescending { it.createdAt }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun savePlaylists(context: Context, playlists: List<Playlist>) {
+        val arr = JSONArray()
+        playlists.forEach { p ->
+            val o = JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name)
+            o.put("createdAt", p.createdAt)
+            val ids = JSONArray()
+            p.trackIds.forEach { ids.put(it) }
+            o.put("trackIds", ids)
+            arr.put(o)
+        }
+        prefs(context).edit().putString("playlists", arr.toString()).apply()
+    }
+
+    fun createPlaylist(context: Context, name: String): Playlist {
+        val playlist = Playlist(
+            id = "pl_" + System.currentTimeMillis().toString(),
+            name = name.trim().ifBlank { "قائمة جديدة" },
+            trackIds = emptyList(),
+            createdAt = System.currentTimeMillis()
+        )
+        savePlaylists(context, listOf(playlist) + loadPlaylists(context))
+        return playlist
+    }
+
+    fun deletePlaylist(context: Context, playlistId: String) {
+        savePlaylists(context, loadPlaylists(context).filter { it.id != playlistId })
+    }
+
+    /** إضافة أغنية — بترجع القائمة المحدثة، والأغنية ما بتتكررش. */
+    fun addToPlaylist(context: Context, playlistId: String, trackId: Long): List<Playlist> {
+        val updated = loadPlaylists(context).map { p ->
+            if (p.id == playlistId && !p.trackIds.contains(trackId)) {
+                p.copy(trackIds = p.trackIds + trackId)
+            } else p
+        }
+        savePlaylists(context, updated)
+        return updated
+    }
+
+    fun removeFromPlaylist(context: Context, playlistId: String, trackId: Long): List<Playlist> {
+        val updated = loadPlaylists(context).map { p ->
+            if (p.id == playlistId) p.copy(trackIds = p.trackIds.filter { it != trackId }) else p
+        }
+        savePlaylists(context, updated)
+        return updated
+    }
+
+    // ----------------------------------------------------------------------
+    // عدادات التشغيل والأخيرة
+    // ----------------------------------------------------------------------
+    fun playCounts(context: Context): Map<Long, Int> {
+        val raw = prefs(context).getString("play_counts", null) ?: return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val out = mutableMapOf<Long, Int>()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                out[k.toLongOrNull() ?: continue] = o.optInt(k)
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun recordPlay(context: Context, trackId: Long) {
+        val counts = playCounts(context).toMutableMap()
+        counts[trackId] = (counts[trackId] ?: 0) + 1
+        // حفظ العدادات والأخيرة في عملية واحدة
+        val o = JSONObject()
+        counts.forEach { (k, v) -> o.put(k.toString(), v) }
+        val recents = loadRecents(context).toMutableList()
+        recents.remove(trackId)
+        recents.add(0, trackId)
+        val trimmed = recents.take(100)
+        val rArr = JSONArray()
+        trimmed.forEach { rArr.put(it) }
+        prefs(context).edit()
+            .putString("play_counts", o.toString())
+            .putString("recents", rArr.toString())
+            .apply()
+    }
+
+    fun loadRecents(context: Context): List<Long> {
+        val raw = prefs(context).getString("recents", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList { for (i in 0 until arr.length()) add(arr.optLong(i)) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // وحدة تحكم الصوت (EQ)
+    // ----------------------------------------------------------------------
+    fun loadEq(context: Context): EqState {
+        val raw = prefs(context).getString("eq_state", null) ?: return EqState()
+        return try {
+            val o = JSONObject(raw)
+            val gains = mutableListOf<Float>()
+            o.optJSONArray("gains")?.let { a ->
+                for (i in 0 until a.length()) gains += a.optDouble(i).toFloat()
+            }
+            EqState(
+                enabled = o.optBoolean("enabled", true),
+                gains = if (gains.size == 5) gains else listOf(0f, 0f, 0f, 0f, 0f),
+                bass = o.optInt("bass"),
+                virtualizer = o.optInt("virtualizer"),
+                loudness = o.optInt("loudness"),
+                preset = o.optString("preset", "flat")
+            )
+        } catch (_: Exception) {
+            EqState()
+        }
+    }
+
+    fun saveEq(context: Context, eq: EqState) {
+        val o = JSONObject()
+        o.put("enabled", eq.enabled)
+        val arr = JSONArray()
+        eq.gains.forEach { arr.put(it.toDouble()) }
+        o.put("gains", arr)
+        o.put("bass", eq.bass)
+        o.put("virtualizer", eq.virtualizer)
+        o.put("loudness", eq.loudness)
+        o.put("preset", eq.preset)
+        prefs(context).edit().putString("eq_state", o.toString()).apply()
+    }
+
+    // ----------------------------------------------------------------------
+    // الخلفية (وضعية، أو صورة المستخدم)
+    // ----------------------------------------------------------------------
+    /** "preset:<index>" أو "custom" */
+    fun loadWallpaper(context: Context): String =
+        prefs(context).getString("wallpaper", "preset:0") ?: "preset:0"
+
+    fun saveWallpaper(context: Context, mode: String) {
+        prefs(context).edit().putString("wallpaper", mode).apply()
+    }
+
+    /** مكان حفظ صورة خلفية المستخدم داخل التطبيق. */
+    fun customWallpaperFile(context: Context): File =
+        File(context.filesDir, "wallpaper").apply { mkdirs() }
+            .let { File(it, "custom_wallpaper.jpg") }
+
+    // ----------------------------------------------------------------------
+    // تفضيلات التشغيل (repeat/shuffle/crossfade/speed)
+    // ----------------------------------------------------------------------
+    fun loadRepeatMode(context: Context): Int = prefs(context).getInt("repeat_mode", 0)
+    fun saveRepeatMode(context: Context, mode: Int) =
+        prefs(context).edit().putInt("repeat_mode", mode).apply()
+
+    fun loadShuffle(context: Context): Boolean = prefs(context).getBoolean("shuffle", false)
+    fun saveShuffle(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("shuffle", on).apply()
+
+    fun loadCrossfade(context: Context): Boolean = prefs(context).getBoolean("crossfade", false)
+    fun saveCrossfade(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("crossfade", on).apply()
+
+    fun loadCrossfadeSec(context: Context): Int = prefs(context).getInt("crossfade_sec", 4)
+    fun saveCrossfadeSec(context: Context, sec: Int) =
+        prefs(context).edit().putInt("crossfade_sec", sec).apply()
+
+    fun loadSpeed(context: Context): Float = prefs(context).getFloat("speed", 1f)
+    fun saveSpeed(context: Context, speed: Float) =
+        prefs(context).edit().putFloat("speed", speed).apply()
+
+    // ----------------------------------------------------------------------
+    // الكلمات (LRC) المحفوظة لكل أغنية
+    // ----------------------------------------------------------------------
+    fun saveLyrics(context: Context, trackId: Long, lrcText: String) {
+        prefs(context).edit().putString("lyrics_$trackId", lrcText).apply()
+    }
+
+    fun loadLyrics(context: Context, trackId: Long): String? =
+        prefs(context).getString("lyrics_$trackId", null)
+}
