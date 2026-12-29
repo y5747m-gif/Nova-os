@@ -1,0 +1,18 @@
+# --- Web framework -------------------------------------------------------
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.9
+filelock==3.15.4
+httpx==0.27.2            # needed by FastAPI TestClient
+
+# --- Separation engines (heavy) -----------------------------------------
+# The primary engine (Demucs) pulls in PyTorch. On a GPU server it will use
+# CUDA automatically. On CPU it still works, just slower.
+demucs==4.0.1
+# Lightweight fallback engine (2-stems vocals/accompaniment).
+spleeter==2.4.1
+# ffmpeg is installed via the system package manager (see Dockerfile) and
+# must be on PATH at runtime.
+
+# --- Test ----------------------------------------------------------------
+pytest==8.3.2

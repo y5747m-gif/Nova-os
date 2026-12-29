@@ -2,12 +2,30 @@ node_modules/
 .DS_Store
 *.log
 
-# staged web assets are produced by tools/stage-assets.sh
-android/app/src/main/assets/www/
-# local Android build config / signing material
+# --- Safa: website build output ---
+website/dist/
+website/.env
+website/.env.local
+
+# --- Safa: backend runtime data ---
+backend/jobs/
+backend/tmp/
+backend/.env
+__pycache__/
+*.pyc
+
+# --- Safa: Android build outputs ---
+android/.gradle/
+android/app/build/
+android/build/
 android/local.properties
 android/keystore.properties
 android/*.jks
+android/*.keystore
+
+# staged web assets are produced by tools/stage-assets.sh
+android/app/src/main/assets/www/
 
 # Vercel local project linkage
 .vercel/
+.pytest_cache/
