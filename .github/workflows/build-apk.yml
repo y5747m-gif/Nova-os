@@ -53,8 +53,12 @@ jobs:
         run: |
           LOG="${RUNNER_TEMP}/build.log"
           if [ -f "$LOG" ]; then
-            grep -E "^e: |error:|FAILURE:|What went wrong" "$LOG" | head -8 | \
-              sed 's/%/%25/g' | while IFS= read -r line; do echo "::error::${line:0:500}"; done
+            {
+              grep -E "^e: |error:" "$LOG" | head -6
+              sed -n '/What went wrong/,+5p' "$LOG" | tail -n +2 | head -5
+            } | sed 's/%/%25/g' | while IFS= read -r line; do
+                [ -n "$line" ] && echo "::error::${line:0:500}"
+              done
             echo "::error::(full log in the Build debug APK step on github.com)"
           else
             echo "::error::build.log not found - build step failed before producing output"
