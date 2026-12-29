@@ -1,8 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- صَفا: أزرق عميق (Abyss) + ذهبي -->
-    <color name="safa_abyss_950">#040914</color>
-    <color name="safa_abyss_900">#071021</color>
-    <color name="safa_gold_500">#F5C33C</color>
-    <color name="safa_gold_300">#FFE9A8</color>
+    <!-- هوية v2 (BRAND.md): حبر داكن + نحاسي هادئ -->
+    <color name="safa_abyss_950">#0B0E13</color>
+    <color name="safa_abyss_900">#10151B</color>
+    <color name="safa_gold_500">#C8A35F</color>
+    <color name="safa_gold_300">#E0C591</color>
 </resources>

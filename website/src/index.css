@@ -2,8 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Sound ASO | Safa — BRAND.md v2 (Ink & Brass).
+ * Theme colours are CSS variables set by theme.js (applyAppearance):
+ *   --bg-rgb / --deep-rgb / --surface-rgb / --raised-rgb  (background ramp)
+ *   --accent-rgb (+soft/deep)                            (primary accent)
+ *   --accent2-rgb (+soft)                                (secondary accent)
+ *   --on-accent                                          (text on accent)
+ *   --surface-alpha (user)                               (card/bar transparency)
+ *   --text-rgb / --muted-rgb are fixed neutral tokens.
+ * Defaults below = "midnight" theme, so first paint is already on-brand.
+ */
 :root {
   color-scheme: dark;
+  --bg-rgb: 11 14 19;
+  --deep-rgb: 16 21 27;
+  --surface-rgb: 21 27 34;
+  --raised-rgb: 28 36 46;
+  --accent-rgb: 200 163 95;
+  --accent-soft-rgb: 224 197 145;
+  --accent-deep-rgb: 165 130 68;
+  --accent2-rgb: 143 163 184;
+  --accent2-soft-rgb: 179 194 209;
+  --on-accent: #1a1405;
+  --text-rgb: 237 239 241;
+  --muted-rgb: 152 162 173;
+  --line-rgb: 255 255 255;
+  --surface-alpha: 0.94;
+  --bg-dim: 0.62;
+  --bg-blur: 0px;
 }
 
 * {
@@ -15,64 +42,94 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(1100px 600px at 50% -10%, rgba(43, 92, 179, 0.35), transparent 60%),
-    radial-gradient(800px 500px at 90% 110%, rgba(24, 153, 214, 0.14), transparent 60%),
-    linear-gradient(180deg, #071021 0%, #040914 55%, #03060f 100%);
-  background-attachment: fixed;
-  color: #eef4ff;
+  background-color: rgb(var(--bg-rgb));
+  color: rgb(var(--text-rgb));
   font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif;
   min-height: 100vh;
 }
 
-/* Gold gradient text */
+/*
+ * App-wide background layer (rendered by App.jsx):
+ * theme gradient when no custom image; the user's photo (blurred/dimmed
+ * via user sliders) when set. Sits behind every header/card so the photo
+ * reads as the program background, not just one player card.
+ */
+.app-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 620px at 50% -12%, rgb(var(--raised-rgb) / 0.55), transparent 62%),
+    linear-gradient(180deg, rgb(var(--deep-rgb)) 0%, rgb(var(--bg-rgb)) 58%, rgb(var(--bg-rgb)) 100%);
+}
+.app-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(var(--bg-blur)) saturate(0.92);
+  transform: scale(1.06);
+}
+.app-bg .app-bg-dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--bg-rgb) / var(--bg-dim));
+}
+
+/* Accent word in the wordmark */
+.text-accentword {
+  color: rgb(var(--accent-rgb));
+}
+
+/* Accent gradient text (headings) — flat, no glow */
 .text-gold-gradient {
-  background: linear-gradient(120deg, #ffe9a8 0%, #f5c33c 45%, #d9a521 70%, #ffe9a8 100%);
+  background: linear-gradient(120deg, rgb(var(--accent-soft-rgb)) 0%, rgb(var(--accent-rgb)) 48%, rgb(var(--accent-deep-rgb)) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* Animated gold button */
+/* Primary button — flat accent, 1px darker edge, no neon glow */
 .btn-gold {
-  background: linear-gradient(180deg, #ffd66b 0%, #f5c33c 55%, #d9a521 100%);
-  color: #2a1c00;
-  box-shadow: 0 0 24px rgba(245, 195, 60, 0.35), 0 10px 28px rgba(0, 0, 0, 0.5);
-  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  background: rgb(var(--accent-rgb));
+  color: var(--on-accent);
+  border: 1px solid rgb(var(--accent-deep-rgb));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s ease, filter 0.15s ease, background-color 0.15s ease;
 }
 .btn-gold:hover {
-  filter: brightness(1.07);
+  filter: brightness(1.06);
   transform: translateY(-1px);
 }
 .btn-gold:active {
-  transform: translateY(1px) scale(0.99);
+  transform: translateY(1px);
 }
 .btn-gold:disabled {
   opacity: 0.55;
   transform: none;
-  filter: grayscale(0.3);
+  filter: grayscale(0.35);
 }
 
-/* Glassy card */
+/* Card — surface colour at the user's chosen transparency, hairline border */
 .card {
-  background: linear-gradient(180deg, rgba(20, 48, 95, 0.55), rgba(10, 23, 48, 0.75));
-  border: 1px solid rgba(255, 233, 168, 0.14);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
+  background-color: rgb(var(--surface-rgb) / var(--surface-alpha));
+  border: 1px solid rgb(var(--line-rgb) / 0.09);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
 }
 
-/* Custom range (seek + volume) */
+/* Custom range (seek + volume + appearance sliders) */
 input[type='range'].safa-range {
   -webkit-appearance: none;
   appearance: none;
-  height: 8px;
+  height: 6px;
   border-radius: 9999px;
   background: linear-gradient(
     to left,
-    #f5c33c 0%,
-    #f5c33c var(--fill, 0%),
-    rgba(255, 255, 255, 0.16) var(--fill, 0%),
-    rgba(255, 255, 255, 0.16) 100%
+    rgb(var(--accent-rgb)) 0%,
+    rgb(var(--accent-rgb)) var(--fill, 0%),
+    rgba(255, 255, 255, 0.14) var(--fill, 0%),
+    rgba(255, 255, 255, 0.14) 100%
   );
   outline: none;
   cursor: pointer;
@@ -80,32 +137,30 @@ input[type='range'].safa-range {
 input[type='range'].safa-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #ffd66b;
-  border: 2px solid #0a1730;
-  box-shadow: 0 0 12px rgba(245, 195, 60, 0.65);
+  background: rgb(var(--accent-rgb));
+  border: 2px solid rgb(var(--deep-rgb));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 input[type='range'].safa-range::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #ffd66b;
-  border: 2px solid #0a1730;
-  box-shadow: 0 0 12px rgba(245, 195, 60, 0.65);
+  background: rgb(var(--accent-rgb));
+  border: 2px solid rgb(var(--deep-rgb));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
-/* Waveform bars */
+/* Waveform bars — flat accent / secondary, no glow */
 .wave-bar {
   transform-origin: center;
   border-radius: 9999px;
-  background: linear-gradient(180deg, #7fd4ff, #1899d6);
-  box-shadow: 0 0 10px rgba(63, 182, 242, 0.45);
+  background: rgb(var(--accent2-rgb));
 }
 .wave-bar.gold {
-  background: linear-gradient(180deg, #ffe9a8, #f5c33c);
-  box-shadow: 0 0 10px rgba(245, 195, 60, 0.55);
+  background: rgb(var(--accent-rgb));
 }
 
 /* Progress shimmer */
@@ -113,7 +168,7 @@ input[type='range'].safa-range::-moz-range-thumb {
   background-image: linear-gradient(
     100deg,
     rgba(255, 255, 255, 0) 30%,
-    rgba(255, 255, 255, 0.35) 50%,
+    rgba(255, 255, 255, 0.28) 50%,
     rgba(255, 255, 255, 0) 70%
   );
   background-size: 200% 100%;
@@ -121,9 +176,9 @@ input[type='range'].safa-range::-moz-range-thumb {
 
 /* Drag & drop highlight */
 .drop-active {
-  border-color: #f5c33c !important;
-  background: linear-gradient(180deg, rgba(245, 195, 60, 0.12), rgba(20, 48, 95, 0.6)) !important;
-  box-shadow: 0 0 0 3px rgba(245, 195, 60, 0.25), 0 12px 40px rgba(0, 0, 0, 0.45) !important;
+  border-color: rgb(var(--accent-rgb)) !important;
+  background-color: rgb(var(--surface-rgb) / 0.98) !important;
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.28), 0 12px 40px rgba(0, 0, 0, 0.45) !important;
 }
 
 /* Thin scrollbar for library lists */
@@ -131,9 +186,9 @@ input[type='range'].safa-range::-moz-range-thumb {
   width: 6px;
 }
 .nice-scroll::-webkit-scrollbar-thumb {
-  background: rgba(245, 195, 60, 0.4);
+  background: rgba(255, 255, 255, 0.22);
   border-radius: 9999px;
 }
 .nice-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.04);
 }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SectionTitle } from './Library';
 import Logo from './Logo';
+import { BotIcon, CheckIcon, ChevronDownIcon, HeadphonesIcon, InfoIcon, SmartphoneIcon, StarIcon, XIcon } from './Icons';
 
 // ---------------------------------------------------------------------------
 // How it works strip
@@ -8,17 +9,17 @@ import Logo from './Logo';
 export function HowItWorks() {
   const steps = [
     {
-      icon: '📱',
+      Icon: SmartphoneIcon,
       title: 'اختار أغنية',
       text: 'من تليفونك أو كمبيوترك — MP3 أو WAV أو أي صيغة صوت شائعة.',
     },
     {
-      icon: '🤖',
+      Icon: BotIcon,
       title: 'بنفصل بالذكاء الاصطناعي',
       text: 'نموذج Demucs بيفرّق بين الصوت والموسيقى مسار مسار، مش خدعة إيكوالايزر.',
     },
     {
-      icon: '🎧',
+      Icon: HeadphonesIcon,
       title: 'اسمع وبدّل لحظياً',
       text: 'الأصلية / الصوت بس / الموسيقى بس — من نفس الثانية، وتحميل MP3 أو WAV.',
     },
@@ -27,7 +28,7 @@ export function HowItWorks() {
     <section className="grid sm:grid-cols-3 gap-4">
       {steps.map((s, i) => (
         <div key={s.title} className="card rounded-3xl p-5 text-center">
-          <div className="text-4xl mb-2">{s.icon}</div>
+          <div className="flex justify-center mb-3 text-gold-400"><s.Icon size={34} /></div>
           <p className="font-black text-lg">
             {i + 1}. {s.title}
           </p>
@@ -49,7 +50,7 @@ export function Pricing({ limits, isPro }) {
       <SectionTitle
         title="الأسعار"
         subtitle="ابدأ مجاناً — ولو عايز أكتر، برو عندك"
-        icon="⭐"
+        icon={<StarIcon size={26} className="text-gold-400" />}
       />
       <div className="grid sm:grid-cols-2 gap-4 max-w-3xl mx-auto">
         {/* Free */}
@@ -59,11 +60,11 @@ export function Pricing({ limits, isPro }) {
             0 <span className="text-base text-white/50 font-bold">جنيه — للأبد</span>
           </p>
           <ul className="mt-5 space-y-2.5 font-semibold text-white/80">
-            <li>✅ ٣ أغاني في اليوم</li>
-            <li>✅ لحد ٥ دقايق للأغنية</li>
-            <li>✅ الصوت بس + الموسيقى بس (MP3)</li>
-            <li>✅ من غير حساب ولا تسجيل</li>
-            <li>❌ WAV والمسارات الأربعة</li>
+            <FeatureItem>٣ أغاني في اليوم</FeatureItem>
+            <FeatureItem>لحد ٥ دقايق للأغنية</FeatureItem>
+            <FeatureItem>الصوت بس + الموسيقى بس (MP3)</FeatureItem>
+            <FeatureItem>من غير حساب ولا تسجيل</FeatureItem>
+            <FeatureItem off>WAV والمسارات الأربعة</FeatureItem>
           </ul>
           {typeof remaining === 'number' && (
             <p className="mt-5 text-center rounded-xl bg-abyss-950/60 border border-white/10 px-3 py-2.5 font-bold text-sm">
@@ -82,25 +83,25 @@ export function Pricing({ limits, isPro }) {
         {/* Pro */}
         <div className="rounded-3xl p-6 relative border-2 border-gold-500/70 bg-gradient-to-b from-gold-500/15 to-abyss-850/90 shadow-gold">
           <span className="absolute -top-3.5 start-6 rounded-full btn-gold px-3 py-1 text-xs font-black">
-            الأكثر اختياراً ⭐
+            الأكثر اختياراً
           </span>
           <p className="font-black text-xl text-gold-400">برو</p>
           <p className="text-4xl font-black mt-2">
             اشتراك <span className="text-base text-white/50 font-bold">شهري</span>
           </p>
           <ul className="mt-5 space-y-2.5 font-semibold text-white/85">
-            <li>✅ أغاني بلا حدود</li>
-            <li>✅ لحد ١٠ دقايق للأغنية</li>
-            <li>✅ تصدير WAV بجودة أصلية</li>
-            <li>✅ فصل ٤ مسارات (صوت/طبول/بيز/باقي)</li>
-            <li>✅ أولوية في صف الانتظار</li>
+            <FeatureItem>أغاني بلا حدود</FeatureItem>
+            <FeatureItem>لحد ١٠ دقايق للأغنية</FeatureItem>
+            <FeatureItem>تصدير WAV بجودة أصلية</FeatureItem>
+            <FeatureItem>فصل ٤ مسارات (صوت/طبول/بيز/باقي)</FeatureItem>
+            <FeatureItem>أولوية في صف الانتظار</FeatureItem>
           </ul>
           <button
             type="button"
             onClick={() => document.getElementById('upload')?.scrollIntoView({ behavior: 'smooth' })}
             className="btn-gold mt-5 w-full rounded-2xl py-3.5 font-black"
           >
-            {isPro ? '✅ برو مفعّل عندك' : 'اشترك في برو'}
+            {isPro ? 'برو مفعّل عندك' : 'اشترك في برو'}
           </button>
           <p className="mt-3 text-center text-xs text-white/45 font-semibold">
             الدفع والتفعيل بيتم من النسخة الكاملة — راسلنا لو عندك اشتراك وعايز تربطه.
@@ -149,7 +150,7 @@ export function Faq() {
   const [open, setOpen] = useState(0);
   return (
     <section id="faq" className="scroll-mt-24">
-      <SectionTitle title="أسئلة شائعة" subtitle="كل اللي محتاج تعرفه قبل ما تبدأ" icon="❓" />
+      <SectionTitle title="أسئلة شائعة" subtitle="كل اللي محتاج تعرفه قبل ما تبدأ" icon={<InfoIcon size={26} className="text-gold-400" />} />
       <div className="max-w-3xl mx-auto space-y-3">
         {FAQS.map((f, i) => {
           const isOpen = open === i;
@@ -161,7 +162,7 @@ export function Faq() {
                 className="w-full flex items-center justify-between gap-3 px-5 py-4 text-start font-black text-lg"
               >
                 {f.q}
-                <span className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}>⌄</span>
+                <span className={`text-white/60 transition-transform ${isOpen ? 'rotate-180' : ''}`}><ChevronDownIcon size={20} /></span>
               </button>
               {isOpen && (
                 <p className="px-5 pb-5 text-white/70 font-semibold leading-relaxed">{f.a}</p>
@@ -190,9 +191,22 @@ export function Footer() {
           السيرفر تلقائياً بعد ساعة. الفصل بالذكاء الاصطناعي — الجودة بتختلف من أغنية لأغنية.
         </p>
         <p className="text-xs text-white/35 font-semibold">
-          Sound ASO © {new Date().getFullYear()} · صَفا لإزالة الموسيقى · معمول بحُب للموسيقى 🎵
+          Sound ASO © {new Date().getFullYear()} · صَفا لإزالة الموسيقى
         </p>
       </div>
     </footer>
+  );
+}
+
+function FeatureItem({ children, off = false }) {
+  return (
+    <li className="flex items-center gap-2.5">
+      {off ? (
+        <XIcon size={17} className="shrink-0 text-white/40" />
+      ) : (
+        <CheckIcon size={17} className="shrink-0 text-gold-400" />
+      )}
+      <span className={off ? 'text-white/45' : undefined}>{children}</span>
+    </li>
   );
 }

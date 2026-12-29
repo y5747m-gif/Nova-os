@@ -1,61 +1,41 @@
 import React from 'react';
 
-/** Safa logo: gold 4-point star with sound waves that split into two streams. */
+/**
+ * Sound ASO mark (BRAND.md v2): five waveform bars in a rounded tile,
+ * centre bar in the accent colour. No star, no sparkle, no glow.
+ * Colours come from the active theme's CSS variables, so the mark
+ * recolours itself with midnight/emerald/crimson/... automatically.
+ */
 export default function Logo({ size = 40, withText = true }) {
+  const tile = Math.round(size * 0.92);
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
       <svg
-        width={size}
-        height={size}
+        width={tile}
+        height={tile}
         viewBox="0 0 64 64"
         fill="none"
         aria-hidden="true"
-        className="drop-shadow-[0_0_10px_rgba(245,195,60,0.55)]"
+        className="shrink-0"
       >
-        <defs>
-          <linearGradient id="safaStar" x1="0" y1="0" x2="64" y2="64">
-            <stop offset="0%" stopColor="#ffe9a8" />
-            <stop offset="55%" stopColor="#f5c33c" />
-            <stop offset="100%" stopColor="#d9a521" />
-          </linearGradient>
-          <linearGradient id="safaWaveA" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7fd4ff" />
-            <stop offset="100%" stopColor="#1899d6" />
-          </linearGradient>
-        </defs>
-
-        {/* 4-point star */}
-        <path
-          d="M32 4 L37.5 26.5 L60 32 L37.5 37.5 L32 60 L26.5 37.5 L4 32 L26.5 26.5 Z"
-          fill="url(#safaStar)"
-        />
-        {/* center sparkle */}
-        <circle cx="32" cy="32" r="3.2" fill="#fff7dd" />
-
-        {/* wave splitting into two streams (below the star) */}
-        <path
-          d="M14 52 q4 -6 8 0 q4 6 8 0 q4 -6 8 0 q4 6 8 0"
-          stroke="#7fd4ff"
-          strokeWidth="3"
-          strokeLinecap="round"
-          fill="none"
-          opacity="0.9"
-        />
-        <path
-          d="M14 58 q4 -5 8 0 q4 5 8 0 q4 -5 8 0 q4 5 8 0"
-          stroke="url(#safaWaveA)"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          fill="none"
-          opacity="0.55"
-        />
+        <rect x="1.5" y="1.5" width="61" height="61" rx="15" fill="rgb(var(--deep-rgb))" />
+        <rect x="1.5" y="1.5" width="61" height="61" rx="15" stroke="rgb(var(--accent-rgb) / 0.35)" strokeWidth="1.5" />
+        {/* waveform bars: heights 18 / 34 / 52 / 34 / 18, centred at x = 16/24/32/40/48 */}
+        <rect x="13" y="23" width="6" height="18" rx="3" fill="rgb(var(--text-rgb, 237 239 241))" opacity="0.85" />
+        <rect x="21" y="15" width="6" height="34" rx="3" fill="rgb(var(--text-rgb, 237 239 241))" opacity="0.92" />
+        <rect x="29" y="6" width="6" height="52" rx="3" fill="rgb(var(--accent-rgb))" />
+        <rect x="37" y="15" width="6" height="34" rx="3" fill="rgb(var(--text-rgb, 237 239 241))" opacity="0.92" />
+        <rect x="45" y="23" width="6" height="18" rx="3" fill="rgb(var(--text-rgb, 237 239 241))" opacity="0.85" />
       </svg>
       {withText && (
         <span className="leading-none">
-          <span className="block text-xl font-black tracking-tight text-gold-gradient" dir="ltr">
-            Sound ASO
+          <span
+            className="block text-[17px] font-extrabold tracking-[0.14em] text-white"
+            dir="ltr"
+          >
+            SOUND <span className="text-accentword">ASO</span>
           </span>
-          <span className="block text-[11px] font-semibold text-sea-300/90">
+          <span className="mt-1 block text-[11px] font-semibold text-white/55">
             مشغل موسيقى • صَفا
           </span>
         </span>

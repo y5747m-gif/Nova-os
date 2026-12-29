@@ -2,6 +2,11 @@ package com.safa.app.ui
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -9,10 +14,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 
 /** أوضاع المشغّلة الثلاثة — التبديل فوري وبنفس الموضع. */
-enum class PlayerMode(val label: String, val icon: String) {
-    ORIGINAL("الأصلية", "🎧"),
-    VOCALS("الصوت بس", "🎤"),
-    MUSIC("الموسيقى بس", "🎸")
+enum class PlayerMode(val label: String, val icon: ImageVector) {
+    ORIGINAL("الأصلية", Icons.Filled.MusicNote),
+    VOCALS("الصوت بس", Icons.Filled.Mic),
+    MUSIC("الموسيقى بس", Icons.Filled.GraphicEq)
 }
 
 /**

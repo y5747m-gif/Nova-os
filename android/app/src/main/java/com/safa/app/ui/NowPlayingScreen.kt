@@ -148,7 +148,7 @@ fun NowPlayingScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        WallpaperBackground(vm, Modifier.fillMaxSize())
+        // الخلفية موحدة للتطبيق كله دلوقتي (AppWallpaperLayer في MainActivity)
 
         if (track == null) {
             Column(
@@ -156,7 +156,7 @@ fun NowPlayingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400, modifier = Modifier.size(64.dp))
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(64.dp))
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "لسه ما اختارتش أغنية", fontSize = 22.sp, fontWeight = FontWeight.Black,
@@ -171,9 +171,9 @@ fun NowPlayingScreen(
                 Button(
                     onClick = onGoLibrary,
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Text("🎵 روح المكتبة", fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Text("روح المكتبة", fontWeight = FontWeight.Black, fontSize = 16.sp)
                 }
             }
             return@Box
@@ -212,7 +212,7 @@ fun NowPlayingScreen(
             // الشريط العلوي
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onGoLibrary) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع للمكتبة", tint = Gold400)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع للمكتبة", tint = MaterialTheme.colorScheme.tertiary)
                 }
                 Text(
                     "يُشغَّل الآن", fontSize = 17.sp, fontWeight = FontWeight.Black,
@@ -224,19 +224,19 @@ fun NowPlayingScreen(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("✨ إزالة الموسيقى بصَفا — الصوت بس") },
+                            text = { Text("إزالة الموسيقى بصَفا — الصوت بس") },
                             onClick = { menuOpen = false; onOpenSafa(track) }
                         )
                         DropdownMenuItem(
-                            text = { Text("🎤 شارك الصوت بس (بعد الفصل بصَفا)") },
+                            text = { Text("شارك الصوت بس (بعد الفصل بصَفا)") },
                             onClick = { menuOpen = false; onOpenSafa(track) }
                         )
                         DropdownMenuItem(
-                            text = { Text("🖼️ تغيير الخلفية") },
+                            text = { Text("المظهر والخلفية") },
                             onClick = { menuOpen = false; showWallpaper = true }
                         )
                         DropdownMenuItem(
-                            text = { Text("📝 إضافة كلمات (LRC)") },
+                            text = { Text("إضافة كلمات (LRC)") },
                             onClick = {
                                 menuOpen = false
                                 lrcDraft = ""
@@ -244,7 +244,7 @@ fun NowPlayingScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("🔗 مشاركة الأغنية الأصلية") },
+                            text = { Text("مشاركة الأغنية الأصلية") },
                             onClick = { menuOpen = false; shareTrack(context, track) }
                         )
                     }
@@ -295,7 +295,7 @@ fun NowPlayingScreen(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     track.artist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    color = Sea300, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
             }
@@ -305,7 +305,7 @@ fun NowPlayingScreen(
                     if (isFav) {
                         Icon(
                             Icons.Filled.Favorite, contentDescription = "في المفضلة",
-                            tint = Gold500, modifier = Modifier.size(26.dp * favScale)
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp * favScale)
                         )
                     } else {
                         Icon(
@@ -328,8 +328,8 @@ fun NowPlayingScreen(
                 onValueChange = { ratio -> engine.seekTo((ratio * duration).toLong()) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(
-                    thumbColor = Gold400,
-                    activeTrackColor = Gold500,
+                    thumbColor = MaterialTheme.colorScheme.tertiary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
                     inactiveTrackColor = Color.White.copy(alpha = 0.2f)
                 )
             )
@@ -358,7 +358,7 @@ fun NowPlayingScreen(
                 IconButton(onClick = { engine.setShuffle(!engineState.shuffle) }) {
                     Icon(
                         Icons.Filled.Shuffle, contentDescription = "تشغيل عشوائي",
-                        tint = if (engineState.shuffle) Gold400 else Color.White.copy(alpha = 0.6f),
+                        tint = if (engineState.shuffle) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -367,14 +367,14 @@ fun NowPlayingScreen(
                 }
                 Box(
                     Modifier.size(74.dp).shadow(12.dp, CircleShape).clip(CircleShape)
-                        .background(Gold500)
+                        .background(MaterialTheme.colorScheme.primary)
                         .clickable { engine.togglePlayPause() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
-                        tint = Color(0xFF2A1C00), modifier = Modifier.size(42.dp)
+                        tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(42.dp)
                     )
                 }
                 IconButton(onClick = { engine.next() }) {
@@ -385,7 +385,7 @@ fun NowPlayingScreen(
                     Icon(
                         if (mode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         contentDescription = "التكرار",
-                        tint = if (mode != Player.REPEAT_MODE_OFF) Gold400 else Color.White.copy(alpha = 0.6f),
+                        tint = if (mode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -441,13 +441,13 @@ fun NowPlayingScreen(
                 )
                 // السرعة
                 Box(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(Abyss850.copy(alpha = 0.7f))
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.7f)))
                         .clickable { cycleSpeed(engine, engineState.speed) }
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Text(
                         speedLabel(engineState.speed), fontSize = 13.sp,
-                        fontWeight = FontWeight.Black, color = Gold400
+                        fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary
                     )
                 }
             }
@@ -464,7 +464,7 @@ fun NowPlayingScreen(
     if (showEq) {
         ModalBottomSheet(
             onDismissRequest = { showEq = false },
-            containerColor = Abyss900,
+            containerColor = MaterialTheme.colorScheme.surface,
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             EqualizerContent(vm)
@@ -474,7 +474,7 @@ fun NowPlayingScreen(
     if (showWallpaper) {
         ModalBottomSheet(
             onDismissRequest = { showWallpaper = false },
-            containerColor = Abyss900,
+            containerColor = MaterialTheme.colorScheme.surface,
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             WallpaperPickerContent(vm)
@@ -484,7 +484,7 @@ fun NowPlayingScreen(
     if (showQueue) {
         ModalBottomSheet(
             onDismissRequest = { showQueue = false },
-            containerColor = Abyss900,
+            containerColor = MaterialTheme.colorScheme.surface,
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             QueueSheet(
@@ -530,11 +530,11 @@ fun NowPlayingScreen(
                         showLyricsAdd = false
                         showLyrics = true
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text("حفظ الكلمات", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { showLyricsAdd = false }) { Text("إلغاء") } },
-            containerColor = Abyss850
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
         )
     }
 }
@@ -550,11 +550,11 @@ private fun ActionItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clickable { onClick() }.padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
-        icon(if (active) Gold400 else Color.White.copy(alpha = 0.8f))
+        icon(if (active) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.8f))
         Spacer(Modifier.height(2.dp))
         Text(
             label, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-            color = if (active) Gold400 else Color.White.copy(alpha = 0.6f)
+            color = if (active) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f)
         )
     }
 }
@@ -587,7 +587,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
 
     Box(
         Modifier.size(272.dp).clip(RoundedCornerShape(28.dp))
-            .border(1.5.dp, if (playing) Gold500.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+            .border(1.5.dp, if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
             .shadow(if (playing) 18.dp else 6.dp, RoundedCornerShape(28.dp))
             .pointerInput(track.id) {
                 var totalX = 0f
@@ -636,7 +636,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400, modifier = Modifier.size(96.dp))
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(96.dp))
             }
         }
 
@@ -656,7 +656,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
                     Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("🔊 $volPercent٪", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Gold300)
+                    Text("مستوى الصوت $volPercent٪", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Spacer(Modifier.height(6.dp))
                     Box(
                         Modifier.width(120.dp).height(6.dp).clip(RoundedCornerShape(50))
@@ -664,7 +664,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
                     ) {
                         Box(
                             Modifier.height(6.dp).width((120f * volPercent / 100f).dp)
-                                .clip(RoundedCornerShape(50)).background(Gold500)
+                                .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary)
                         )
                     }
                 }
@@ -674,7 +674,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
         // نبض خفيف على الحواف أثناء التشغيل (نفس مقياس الغلاف المضغوط بصرياً عبر الظل أعلاه)
         if (playing) {
             Box(
-                Modifier.fillMaxSize().border(3.dp, Gold500.copy(alpha = 0.25f * scale), RoundedCornerShape(28.dp))
+                Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f * scale), RoundedCornerShape(28.dp))
             )
         }
     }
@@ -709,7 +709,7 @@ private fun VisualizerBars(engine: PlayerEngine, playing: Boolean) {
             Box(
                 Modifier.width(5.dp).height(((h.coerceIn(0.08f, 1f)) * 46).dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (gold) Gold500 else Sea300.copy(alpha = 0.85f))
+                    .background(if (gold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f))
             )
             Spacer(Modifier.width(4.dp))
         }
@@ -727,7 +727,7 @@ private fun LyricsView(
     if (lines.isEmpty()) {
         Box(Modifier.size(272.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("📝", fontSize = 40.sp)
+                Icon(Icons.Filled.Lyrics, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(44.dp))
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "مفيش كلمات محفوظة للأغنية دي",
@@ -744,7 +744,7 @@ private fun LyricsView(
                 Button(
                     onClick = onAddLyrics,
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Text("إضافة كلمات", fontWeight = FontWeight.Black)
                 }
@@ -769,7 +769,7 @@ private fun LyricsView(
                 line.text,
                 fontSize = (if (active) 19 else 15).sp * scale,
                 fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold,
-                color = if (active) Gold300 else Color.White.copy(alpha = 0.55f),
+                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else Color.White.copy(alpha = 0.55f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
             )
@@ -789,18 +789,18 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
         )
         Text(
             if (engineState.shuffle) "ترتيب عشوائي شغال دلوقتي" else "بالترتيب الأصلي",
-            fontSize = 13.sp, color = Sea300, fontWeight = FontWeight.Bold
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(Abyss850.copy(alpha = 0.8f))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.8f)))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "🌊 انتقال ناعم (Crossfade)",
+                    "انتقال ناعم (Crossfade)",
                     fontSize = 15.sp, fontWeight = FontWeight.Black, color = Color.White
                 )
                 Text(
@@ -821,20 +821,20 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
                 val isCurrent = t.id == currentTrackId
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(if (isCurrent) Gold500.copy(alpha = 0.16f) else Color.Transparent)
+                        .background(if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent)
                         .clickable { onPlay(t.id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isCurrent && engineState.isPlaying) {
-                        Text("🔊", fontSize = 16.sp)
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
                             t.title, fontSize = 15.sp,
                             fontWeight = if (isCurrent) FontWeight.Black else FontWeight.Bold,
-                            color = if (isCurrent) Gold300 else Color.White,
+                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -860,7 +860,7 @@ private fun SleepTimerDialog(
     val options = listOf(5, 10, 15, 30, 45, 60)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("مؤقّت النوم 😴", fontWeight = FontWeight.Black) },
+        title = { Text("مؤقّت النوم", fontWeight = FontWeight.Black) },
         text = {
             Column {
                 val active = activeRemainingMs > 0
@@ -901,7 +901,7 @@ private fun SleepTimerDialog(
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } },
-        containerColor = Abyss850
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
     )
 }
 
@@ -909,13 +909,13 @@ private fun SleepTimerDialog(
 private fun SleepChip(label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-            .background(if (active) Gold500 else Abyss950.copy(alpha = 0.6f))
-            .border(1.dp, if (active) Gold500 else Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background.copy(alpha = LocalSurfaceAlpha.current * (0.6f)))
+            .border(1.dp, if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Black, color = if (active) Color(0xFF2A1C00) else Color.White)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Black, color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White)
     }
 }
 

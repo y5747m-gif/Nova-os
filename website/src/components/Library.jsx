@@ -6,6 +6,7 @@ import {
   downloadBlob,
   safeFilename,
 } from '../library';
+import { LibraryIcon, MicIcon, MusicNoteIcon, PlayIcon, TrashIcon, WaveformIcon } from './Icons';
 
 /**
  * My Library — songs saved in the browser (IndexedDB).
@@ -63,7 +64,7 @@ export default function Library({ refreshKey, onPlay }) {
 
       {items.length === 0 ? (
         <div className="card rounded-3xl p-8 text-center">
-          <div className="text-5xl mb-3">📭</div>
+          <div className="flex justify-center mb-3 text-white/40"><LibraryIcon size={44} /></div>
           <p className="font-black text-lg">لسه مفيش أغاني في مكتبتك</p>
           <p className="text-white/55 mt-1 font-semibold">
             أوّل أغنية هتفصلها هنا هتلاقيها محفوظة على طول، وتقدر تنزّلها تاني في أي وقت من غير ما تعيد الفصل.
@@ -76,8 +77,8 @@ export default function Library({ refreshKey, onPlay }) {
               key={it.id}
               className="card rounded-2xl p-3.5 flex items-center gap-3"
             >
-              <div className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-abyss-600 to-abyss-800 border border-gold-500/30 flex items-center justify-center text-xl">
-                🎵
+              <div className="w-12 h-12 shrink-0 rounded-xl bg-abyss-800 border border-gold-500/30 flex items-center justify-center text-gold-400">
+                <MusicNoteIcon size={22} />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-bold truncate" title={it.title}>
@@ -95,7 +96,7 @@ export default function Library({ refreshKey, onPlay }) {
                   className="rounded-xl px-3 py-2 text-sm font-black btn-gold"
                   title="شغّل"
                 >
-                  ▶ شغّل
+                  <span className="inline-flex items-center gap-1.5"><PlayIcon size={15} /> شغّل</span>
                 </button>
                 {it.vocals && (
                   <button
@@ -106,7 +107,7 @@ export default function Library({ refreshKey, onPlay }) {
                     className="rounded-xl px-3 py-2 text-sm font-bold bg-white/5 border border-white/12 hover:bg-white/10"
                     title="تحميل الصوت بس"
                   >
-                    🎤
+                    <MicIcon size={18} />
                   </button>
                 )}
                 {it.music && (
@@ -118,7 +119,7 @@ export default function Library({ refreshKey, onPlay }) {
                     className="rounded-xl px-3 py-2 text-sm font-bold bg-white/5 border border-white/12 hover:bg-white/10"
                     title="تحميل الموسيقى بس"
                   >
-                    🎸
+                    <WaveformIcon size={18} />
                   </button>
                 )}
                 <button
@@ -127,7 +128,7 @@ export default function Library({ refreshKey, onPlay }) {
                   className="rounded-xl px-3 py-2 text-sm font-bold bg-red-500/10 border border-red-400/25 text-red-300 hover:bg-red-500/20"
                   title="احذف من المكتبة"
                 >
-                  🗑
+                  <TrashIcon size={18} />
                 </button>
               </div>
             </div>
@@ -142,7 +143,7 @@ export function SectionTitle({ title, subtitle, icon }) {
   return (
     <div className="text-center mb-6">
       <h2 className="text-3xl sm:text-4xl font-black">
-        {icon ? <span className="me-2">{icon}</span> : null}
+        {icon ? <span className="me-2 inline-flex align-middle">{icon}</span> : null}
         {title}
       </h2>
       {subtitle && (

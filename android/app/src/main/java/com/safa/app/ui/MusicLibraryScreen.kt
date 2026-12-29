@@ -28,10 +28,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,10 +116,10 @@ fun MusicLibraryScreen(
                 )
             }
             IconButton(onClick = { showWallpaper = true }) {
-                Icon(Icons.Filled.Image, contentDescription = "خلفية المشغّل", tint = Gold400, modifier = Modifier.size(28.dp))
+                Icon(Icons.Filled.Image, contentDescription = "خلفية المشغّل", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(28.dp))
             }
             IconButton(onClick = { vm.scanTracks() }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "إعادة فحص", tint = Gold400, modifier = Modifier.size(26.dp))
+                Icon(Icons.Filled.Refresh, contentDescription = "إعادة فحص", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(26.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -125,7 +130,7 @@ fun MusicLibraryScreen(
             onValueChange = vm::onSearchChange,
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("دوّر على أغنية أو مطرب أو ألبوم…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Gold400) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { vm.onSearchChange("") }) {
@@ -144,12 +149,12 @@ fun MusicLibraryScreen(
                 val active = state.sortMode == mode
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (active) Gold500 else Abyss850,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current),
                     modifier = Modifier.clickable { vm.setSortMode(mode) }
                 ) {
                     Text(
                         mode.label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        color = if (active) Color(0xFF2A1C00) else Color.White.copy(alpha = 0.75f),
+                        color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.75f),
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
                     )
                 }
@@ -160,19 +165,19 @@ fun MusicLibraryScreen(
         // المجموعات السريعة
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             QuickCollectionCard(
-                emoji = "❤️", title = "المفضلة",
+                icon = Icons.Filled.Favorite, title = "المفضلة",
                 subtitle = "${state.favorites.size} أغنية",
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenCollection("favorites") }
             )
             QuickCollectionCard(
-                emoji = "🕘", title = "الأخيرة",
+                icon = Icons.Filled.History, title = "الأخيرة",
                 subtitle = "${state.recents.size} أغنية",
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenCollection("recents") }
             )
             QuickCollectionCard(
-                emoji = "🏆", title = "الأكثر استماعًا",
+                icon = Icons.Filled.EmojiEvents, title = "الأكثر استماعًا",
                 subtitle = "تشغيلاتك",
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenCollection("top") }
@@ -185,7 +190,7 @@ fun MusicLibraryScreen(
             state.loading && tracks.isEmpty() -> {
                 Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Gold500)
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(12.dp))
                         Text("بنقرأ أغاني جهازك…", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.7f))
                     }
@@ -246,7 +251,7 @@ fun MusicLibraryScreen(
     if (showWallpaper) {
         ModalBottomSheet(
             onDismissRequest = { showWallpaper = false },
-            containerColor = Abyss900,
+            containerColor = MaterialTheme.colorScheme.surface,
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             WallpaperPickerContent(vm)
@@ -256,7 +261,7 @@ fun MusicLibraryScreen(
 
 @Composable
 private fun QuickCollectionCard(
-    emoji: String,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
@@ -264,13 +269,13 @@ private fun QuickCollectionCard(
 ) {
     Box(
         modifier.height(76.dp).clip(RoundedCornerShape(18.dp))
-            .background(Abyss850.copy(alpha = 0.85f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.85f)))
             .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(12.dp)
     ) {
         Column {
-            Text(emoji, fontSize = 20.sp)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(4.dp))
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
             Text(subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
@@ -306,12 +311,12 @@ private fun TrackRow(
         modifier = Modifier.fillMaxWidth()
             .border(
                 width = if (isCurrent) 2.dp else 0.dp,
-                color = if (isCurrent) Gold500.copy(alpha = 0.8f) else Color.Transparent,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else Color.Transparent,
                 shape = RoundedCornerShape(18.dp)
             )
             .clickable { onPlay() },
         colors = CardDefaults.cardColors(
-            containerColor = if (isCurrent) Abyss850 else Abyss850.copy(alpha = 0.8f)
+            containerColor = if (isCurrent) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.8f))
         ),
         shape = RoundedCornerShape(18.dp)
     ) {
@@ -324,17 +329,17 @@ private fun TrackRow(
                 )
             } else {
                 Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Abyss950),
+                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400)
+                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 }
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     track.title, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    color = if (isCurrent) Gold300 else Color.White,
+                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -342,18 +347,18 @@ private fun TrackRow(
                         append(track.artist)
                         append(" · ")
                         append(SongRepository.formatDuration(track.durationSec))
-                        if (plays > 0) append(" · ▶ $plays")
+                        if (plays > 0) append(" · $plays تشغيل")
                     },
                     fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
             if (isPlayingNow) {
-                Text("🔊", fontSize = 16.sp)
+                Icon(Icons.Filled.GraphicEq, contentDescription = "يُشغَّل الآن", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(4.dp))
             }
             if (isFav) {
-                Icon(Icons.Filled.Favorite, contentDescription = "مفضلة", tint = Gold500, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Favorite, contentDescription = "مفضلة", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(2.dp))
             }
             Box {
@@ -362,23 +367,23 @@ private fun TrackRow(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("▶ تشغيل الآن") },
+                        text = { Text("تشغيل الآن") },
                         onClick = { menuOpen = false; onPlay() }
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isFav) "❤️ إزالة من المفضلة" else "🤍 إضافة للمفضلة") },
+                        text = { Text(if (isFav) "إزالة من المفضلة" else "إضافة للمفضلة") },
                         onClick = { menuOpen = false; onToggleFav() }
                     )
                     DropdownMenuItem(
-                        text = { Text("➕ إضافة لقائمة تشغيل") },
+                        text = { Text("إضافة لقائمة تشغيل") },
                         onClick = { menuOpen = false; showAddDialog = true }
                     )
                     DropdownMenuItem(
-                        text = { Text("✨ إزالة الموسيقى بصَفا") },
+                        text = { Text("إزالة الموسيقى بصَفا — الصوت بس") },
                         onClick = { menuOpen = false; onOpenSafa() }
                     )
                     DropdownMenuItem(
-                        text = { Text("🔗 مشاركة") },
+                        text = { Text("مشاركة") },
                         onClick = { menuOpen = false; onShare() }
                     )
                 }
@@ -409,7 +414,7 @@ private fun TrackRow(
                                     .padding(vertical = 12.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("🎵", fontSize = 20.sp)
+                                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(pl.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -423,15 +428,15 @@ private fun TrackRow(
                         showAddDialog = false
                         showCreateDialog = true
                     }) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = Gold400)
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                         Spacer(Modifier.width(6.dp))
-                        Text("قائمة جديدة بهذه الأغنية", fontWeight = FontWeight.Bold, color = Gold400)
+                        Text("قائمة جديدة بهذه الأغنية", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("إغلاق") } },
-            containerColor = Abyss850
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
         )
     }
 
@@ -455,11 +460,11 @@ private fun TrackRow(
                         if (name.isNotBlank()) onCreatePlaylist(name)
                         showCreateDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text("إنشاء وإضافة", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("إلغاء") } },
-            containerColor = Abyss850
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
         )
     }
 }
@@ -468,11 +473,11 @@ private fun TrackRow(
 private fun PermissionNeededCard(onRequest: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        colors = CardDefaults.cardColors(containerColor = Abyss850),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = Gold400, modifier = Modifier.size(40.dp))
+            Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(12.dp))
             Text(
                 "محتاجين إذن الأغاني", fontSize = 20.sp, fontWeight = FontWeight.Black,
@@ -486,7 +491,7 @@ private fun PermissionNeededCard(onRequest: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = onRequest,
-                colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text("ادّي الإذن", fontWeight = FontWeight.Black, fontSize = 16.sp)
@@ -499,11 +504,11 @@ private fun PermissionNeededCard(onRequest: () -> Unit) {
 private fun EmptyLibraryCard(searching: Boolean, onRescan: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        colors = CardDefaults.cardColors(containerColor = Abyss850),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (searching) "🔍" else "📭", fontSize = 36.sp)
+            Icon(if (searching) Icons.Filled.Search else Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(8.dp))
             Text(
                 if (searching) "مفيش نتائج للبحث ده" else "مفيش أغاني على الجهاز",
@@ -519,10 +524,10 @@ private fun EmptyLibraryCard(searching: Boolean, onRescan: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = onRescan,
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("🔄 إعادة فحص الجهاز", fontWeight = FontWeight.Black)
+                    Text("إعادة فحص الجهاز", fontWeight = FontWeight.Black)
                 }
             }
         }

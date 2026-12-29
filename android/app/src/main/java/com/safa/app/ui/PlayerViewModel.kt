@@ -1,6 +1,10 @@
 package com.safa.app.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -37,7 +41,17 @@ data class PlayerUiState(
     val recents: List<Long> = emptyList(),
     val playCounts: Map<Long, Int> = emptyMap(),
     val eq: EqState = EqState(),
-    val wallpaperMode: String = "preset:0",
+    val wallpaperMode: String = "theme",
+    /** الثيم الحالي من الثيمات الستة (نفس IDs الموقع) */
+    val themeId: String = "midnight",
+    /** تعتيم صورة الخلفية 0..0.92 */
+    val wallpaperDim: Float = 0.62f,
+    /** تمويه صورة الخلفية بالدي‌بي 0..24 */
+    val wallpaperBlur: Float = 6f,
+    /** شفافية البطاقات والأشرطة 0.45..1 */
+    val surfaceAlpha: Float = 0.94f,
+    /** بيزيد عند تغيير صورة الخلفية — عشان طبقة الخلفية تعيد الفك */
+    val wallpaperVersion: Int = 0,
     /** بيزيد كل مرة تتغير كلمات أغنية — عشان الواجهة تعيد التحميل */
     val lyricsVersion: Int = 0
 )
@@ -69,7 +83,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             recents = PlayerStore.loadRecents(app),
             playCounts = PlayerStore.playCounts(app),
             eq = PlayerStore.loadEq(app),
-            wallpaperMode = PlayerStore.loadWallpaper(app)
+            wallpaperMode = PlayerStore.loadWallpaper(app),
+            themeId = PlayerStore.loadThemeId(app),
+            wallpaperDim = PlayerStore.loadWallpaperDim(app),
+            wallpaperBlur = PlayerStore.loadWallpaperBlur(app),
+            surfaceAlpha = PlayerStore.loadSurfaceAlpha(app)
         )
     )
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -268,31 +286,142 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun resetEq() = updateEq(EqState(preset = "flat"))
 
     // ----------------------------------------------------------------------
-    // الخلفية
+    // المظهر والخلفية: الثيم + صورة المستخدم خلفية للتطبيق كله + تعتيم/تمويه
+    // + شفافية الأسطح. كل القيم بتتحفظ محلياً (PlayerStore) وبنفس حدود الموقع.
     // ----------------------------------------------------------------------
+    fun setTheme(themeId: String) {
+        PlayerStore.saveThemeId(app, themeId)
+        _uiState.update { it.copy(themeId = themeId) }
+    }
+
+    fun setWallpaperTheme() {
+        PlayerStore.saveWallpaper(app, "theme")
+        _uiState.update { it.copy(wallpaperMode = "theme") }
+    }
+
+    fun setWallpaperDim(dim: Float) {
+        val v = dim.coerceIn(0f, 0.92f)
+        PlayerStore.saveWallpaperDim(app, v)
+        _uiState.update { it.copy(wallpaperDim = v) }
+    }
+
+    fun setWallpaperBlur(blur: Float) {
+        val v = blur.coerceIn(0f, 24f)
+        PlayerStore.saveWallpaperBlur(app, v)
+        _uiState.update { it.copy(wallpaperBlur = v) }
+    }
+
+    fun setSurfaceAlpha(alpha: Float) {
+        val v = alpha.coerceIn(0.45f, 1f)
+        PlayerStore.saveSurfaceAlpha(app, v)
+        _uiState.update { it.copy(surfaceAlpha = v) }
+    }
+
     fun setWallpaperPreset(index: Int) {
         val mode = "preset:$index"
         PlayerStore.saveWallpaper(app, mode)
         _uiState.update { it.copy(wallpaperMode = mode) }
     }
 
+    /**
+     * استيراد صورة المستخدم للخلفية: بتتفك وتتصغّر (حد أقصى 1600px) وتتحفظ
+     * JPEG مضغوط في تخزين التطبيق — مش بتتاخد بصورتها الأصلية الضخمة.
+     * اتجاه الصورة (EXIF) بيتصلّح عشان متظهرش مقلوبة.
+     */
     fun setWallpaperCustom(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val dest = PlayerStore.customWallpaperFile(app)
             val ok = try {
-                app.contentResolver.openInputStream(uri)?.use { input ->
-                    dest.outputStream().use { out -> input.copyTo(out) }
+                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val bmp = if (bytes != null) decodeWallpaper(bytes, 1600) else null
+                bmp != null && dest.outputStream().use { out ->
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
                 }
-                dest.exists() && dest.length() > 0
             } catch (_: Exception) {
                 false
             }
             if (ok) {
                 PlayerStore.saveWallpaper(app, "custom")
                 withContext(Dispatchers.Main) {
-                    _uiState.update { it.copy(wallpaperMode = "custom") }
+                    _uiState.update {
+                        it.copy(wallpaperMode = "custom", wallpaperVersion = it.wallpaperVersion + 1)
+                    }
                 }
             }
+        }
+    }
+
+    /** إزالة صورة الخلفية والرجوع لخلفية الثيم. */
+    fun clearCustomWallpaper() {
+        try {
+            PlayerStore.customWallpaperFile(app).delete()
+        } catch (_: Exception) {
+            // لا مشكلة — هنرجع للثيم على أي حال
+        }
+        PlayerStore.saveWallpaper(app, "theme")
+        _uiState.update {
+            it.copy(wallpaperMode = "theme", wallpaperVersion = it.wallpaperVersion + 1)
+        }
+    }
+
+    /** فك صورة مصغّرة مع تصحيح اتجاه EXIF. */
+    private fun decodeWallpaper(bytes: ByteArray, maxSize: Int): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxSize ||
+                bounds.outHeight / (sample * 2) >= maxSize
+            ) {
+                // بنصغّر بس لو البعدين لسه أكبر من الحد بعد التصغير
+                if (bounds.outWidth / (sample * 2) < maxSize &&
+                    bounds.outHeight / (sample * 2) < maxSize
+                ) {
+                    break
+                }
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            // تصحيح الاتجاه من EXIF (صور الهواتف غالباً بتبقى ملفوفة)
+            val rotation = try {
+                when (ExifInterface(bytes.inputStream())
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } catch (_: Exception) {
+                0f
+            }
+            if (rotation != 0f) {
+                val matrix = Matrix().apply { postRotate(rotation) }
+                val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+                if (rotated !== bmp) {
+                    bmp.recycle()
+                    bmp = rotated
+                }
+            }
+            // حد أقصى أدق للبعد الأكبر (بعد التصغير بالعينة)
+            val longest = maxOf(bmp.width, bmp.height)
+            if (longest > maxSize) {
+                val scale = maxSize.toFloat() / longest.toFloat()
+                val scaled = Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * scale).toInt().coerceAtLeast(1),
+                    (bmp.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (scaled !== bmp) {
+                    bmp.recycle()
+                    bmp = scaled
+                }
+            }
+            bmp
+        } catch (_: Exception) {
+            null
         }
     }
 

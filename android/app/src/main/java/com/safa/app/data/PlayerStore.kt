@@ -230,11 +230,46 @@ object PlayerStore {
     }
 
     // ----------------------------------------------------------------------
+    // المظهر والخلفية (هوية v2): الثيم، خلفية التطبيق كله، التعتيم/التمويه،
+    // وشفافية البطاقات والأشرطة — نفس مفاتيح موقع الويب (theme.js).
+    // ----------------------------------------------------------------------
+    fun loadThemeId(context: Context): String =
+        prefs(context).getString("theme_id", "midnight") ?: "midnight"
+
+    fun saveThemeId(context: Context, themeId: String) {
+        prefs(context).edit().putString("theme_id", themeId).apply()
+    }
+
+    /** تعتيم صورة الخلفية 0..0.92 (الافتراضي 0.62 زي الموقع). */
+    fun loadWallpaperDim(context: Context): Float =
+        prefs(context).getFloat("wallpaper_dim", 0.62f).coerceIn(0f, 0.92f)
+
+    fun saveWallpaperDim(context: Context, dim: Float) {
+        prefs(context).edit().putFloat("wallpaper_dim", dim.coerceIn(0f, 0.92f)).apply()
+    }
+
+    /** تمويه صورة الخلفية بالدي‌بي 0..24 (الافتراضي 6). */
+    fun loadWallpaperBlur(context: Context): Float =
+        prefs(context).getFloat("wallpaper_blur", 6f).coerceIn(0f, 24f)
+
+    fun saveWallpaperBlur(context: Context, blur: Float) {
+        prefs(context).edit().putFloat("wallpaper_blur", blur.coerceIn(0f, 24f)).apply()
+    }
+
+    /** شفافية البطاقات والأشرطة 0.45..1 (الافتراضي 0.94). */
+    fun loadSurfaceAlpha(context: Context): Float =
+        prefs(context).getFloat("surface_alpha", 0.94f).coerceIn(0.45f, 1f)
+
+    fun saveSurfaceAlpha(context: Context, alpha: Float) {
+        prefs(context).edit().putFloat("surface_alpha", alpha.coerceIn(0.45f, 1f)).apply()
+    }
+
+    // ----------------------------------------------------------------------
     // الخلفية (وضعية، أو صورة المستخدم)
     // ----------------------------------------------------------------------
-    /** "preset:<index>" أو "custom" */
+    /** "theme" (لون الثيم) أو "preset:<index>" أو "custom" (صورة المستخدم للتطبيق كله). */
     fun loadWallpaper(context: Context): String =
-        prefs(context).getString("wallpaper", "preset:0") ?: "preset:0"
+        prefs(context).getString("wallpaper", "theme") ?: "theme"
 
     fun saveWallpaper(context: Context, mode: String) {
         prefs(context).edit().putString("wallpaper", mode).apply()
