@@ -868,11 +868,14 @@ private fun WaveBars(playing: Boolean, modifier: Modifier = Modifier) {
         modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
     ) {
         val barBrush = accentVerticalBrush()
+        val softTop = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+        val softBottom = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+        val barBrushSoft = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(softTop, softBottom))
         heights.forEachIndexed { i, h ->
             val gold = i % 3 == 0
             Box(
                 Modifier.width(5.dp).height((h * 64).dp).clip(RoundedCornerShape(50))
-                    .background(if (gold) barBrush else barBrush.copy(alpha = 0.5f))
+                    .background(if (gold) barBrush else barBrushSoft)
             )
         }
     }
