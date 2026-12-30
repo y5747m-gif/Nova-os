@@ -89,17 +89,3 @@ jobs:
             Note: debug-signed for sideloading/testing — build a release-signed APK
             locally with your own keystore for production distribution.
           files: ${{ runner.temp }}/apk-out/SoundASO-2.0.0.apk
-
-      - name: Commit a copy of the APK to this branch (apk-out/)
-        run: |
-          mkdir -p apk-out
-          cp "$RUNNER_TEMP/apk-out/SoundASO-2.0.0.apk" apk-out/SoundASO-2.0.0.apk
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apk-out/SoundASO-2.0.0.apk
-          if git diff --cached --quiet; then
-            echo "APK unchanged - nothing to commit"
-            exit 0
-          fi
-          git commit -m "Built APK: SoundASO-2.0.0.apk (CI run ${{ github.run_number }})"
-          git push origin "HEAD:${{ github.ref_name }}"
