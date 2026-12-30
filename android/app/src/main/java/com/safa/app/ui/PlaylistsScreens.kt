@@ -117,6 +117,12 @@ fun PlaylistsScreen(
             subtitle = "حسب عدّاد تشغيلك",
             onClick = { onOpenCollection("top") }
         )
+        Spacer(Modifier.height(9.dp))
+        CollectionShortcutRow(
+            icon = SafaIconKind.Folder, title = "المجلدات",
+            subtitle = "تصفح أغانيك حسب فولدرات الجهاز",
+            onClick = { onOpenCollection("folders") }
+        )
         Spacer(Modifier.height(18.dp))
 
         Text(
@@ -358,6 +364,43 @@ fun CollectionScreen(
     onGoNowPlaying: () -> Unit
 ) {
     val state by vm.uiState.collectAsState()
+
+    // تصفح المجلدات: قائمة فولدرات ← فولدر واحد ← أغانيه (نفس هيكل القوائم)
+    if (kind == "folders") {
+        var openFolderPath by remember { mutableStateOf<String?>(null) }
+        val folders = remember(state.tracks) { vm.foldersResolved() }
+        val openFolder = folders.firstOrNull { it.path == openFolderPath }
+        if (openFolder == null) {
+            FoldersListScreen(
+                folders = folders,
+                onBack = onBack,
+                onOpenFolder = { openFolderPath = it }
+            )
+        } else {
+            TrackListScaffold(
+                title = openFolder.name,
+                subtitle = "${openFolder.tracks.size} أغنية في المجلد ده",
+                tracks = openFolder.tracks,
+                emptyText = "المجلد ده فاضي.",
+                onBack = { openFolderPath = null },
+                onPlayAll = {
+                    val first = openFolder.tracks.firstOrNull()
+                    if (first != null) {
+                        vm.playQueue(openFolder.tracks, first)
+                        onGoNowPlaying()
+                    }
+                },
+                onTrackClick = { track ->
+                    vm.playTrack(track, openFolder.tracks)
+                    onGoNowPlaying()
+                },
+                trailingFor = { },
+                playsOf = { track -> state.playCounts[track.id] ?: 0 }
+            )
+        }
+        return
+    }
+
     val (title, subtitle, tracks) = when (kind) {
         "favorites" -> Triple(
             "المفضلة",
@@ -403,6 +446,90 @@ fun CollectionScreen(
         playsOf = { track -> state.playCounts[track.id] ?: 0 }
     )
 }
+
+/** قائمة مجلدات الجهاز — كل فولدر فيه أغاني، والدوس عليه يفتح أغانيه. */
+@Composable
+private fun FoldersListScreen(
+    folders: List<FolderInfo>,
+    onBack: () -> Unit,
+    onOpenFolder: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                SafaGlyph(SafaIconKind.Back, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "المجلدات", fontSize = 22.sp, fontWeight = FontWeight.Black,
+                    color = Color.White, maxLines = 1
+                )
+                Text(
+                    "${folders.size} مجلد على جهازك — بنفس ترتيب ملفاتك",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            SafaGlyph(
+                SafaIconKind.Folder, Modifier.size(26.dp),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        if (folders.isEmpty()) {
+            Text(
+                "لسه مفيش أغاني على الجهاز — الأغاني اللي هتتنقل مع الوقت هتظهر هنا متصنفة بمجلداتها.",
+                fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f)
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(folders, key = { it.path }) { folder ->
+                    val totalSec = folder.tracks.sumOf { it.durationSec }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * 0.85f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                            .clickable { onOpenFolder(folder.path) }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(52.dp).clip(RoundedCornerShape(14.dp))
+                                .background(accentBrush()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SafaGlyph(SafaIconKind.Folder, Modifier.size(26.dp), tint = Color.White)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                folder.name, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                folder.path.ifBlank { "مسار الجهاز الرئيسي" },
+                                fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${folder.tracks.size} أغنية · ${formatTotal(totalSec)}",
+                                fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 // ===========================================================================
 // هيكل قائمة أغاني مشترك

@@ -20,10 +20,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * الوضع الخفيف على الجهاز — فصل صوت/موسيقى بنموذج MDX-Net صغير (TFLite)
- * من غير أي اتصال بالإنترنت، للمقاطع القصيرة فقط (أقل من دقيقة).
+ * الفصل على الجهاز — أوفلاين بالكامل ومن غير أي سيرفر. مساران:
+ * ١) نموذج MDX-Net خفيف (TFLite) للمقاطع الأقل من دقيقة لو مضمّن في الـ APK.
+ * ٢) فصل DSP كلاسيكي (استخراج القناة الوسطى من الستيريو) — شغال دايماً
+ *    لأي أغنية حتى ١٢ دقيقة، حتى لو النموذج غائب تماماً.
  *
- * جودة النموذج الخفيف أقل من فصل السيرفر (Demucs) — وده مذكور بوضوح في الواجهة.
+ * الجودة في الحالتين أقل من فصل الاستوديو — وده مذكور بوضوح في الواجهة.
  *
  * عقد النموذج (متطابق مع سكربت التحويل tools/export_mdx_tflite.py):
  *   - الصوت: PCM بصيغة float32، معدل عينات 44100، قناة واحدة (مونو)
@@ -34,8 +36,8 @@ import kotlin.math.sin
  *   - طول الإطارات الزمنية T يُبنى من طول المقطع؛ النموذج Fully-convolutional
  *
  * النموذج نفسه (`mdx_lite.tflite`) ملف ثنائي كبير نسبياً؛ ضعْه في
- * assets/models/ عند بناء الـ APK (راجع docs/lit-mode.md وREADME).
- * لو الملف غائب، الوضع الخفيف يرجع رسالة صريحة — لا فلاتر مزيفة أبداً.
+ * assets/models/ عند بناء الـ APK (راجع README في المجلد) — ولو غائب،
+ * بيتفعّل فصل DSP الكلاسيكي تلقائياً وبيكمّل الشغل من غير أي توقف.
  */
 class LiteSeparator(private val context: Context) {
 
@@ -52,7 +54,9 @@ class LiteSeparator(private val context: Context) {
 
     data class LiteResult(
         val vocalsFile: File,
-        val musicFile: File
+        val musicFile: File,
+        /** "mdx" (نموذج) أو "dsp" (فصل كلاسيكي على الجهاز) */
+        val engineKind: String = "dsp"
     )
 
     /** تحقق سريع: هل النموذج مضمّن في الـ APK؟ */
@@ -68,21 +72,24 @@ class LiteSeparator(private val context: Context) {
      * @param inputUri أغنية من الجهاز (أو ملف محلي)
      * @param durationSec مدة المقطع بالثواني — لو معروفة نرفض الأطول من دقيقة فوراً
      */
-    suspend fun separate(inputUri: Uri, durationSec: Int): LiteResult =
-        withContext(Dispatchers.Default) {
-            if (durationSec > MAX_SECONDS && durationSec > 0) {
-                throw LiteException(
-                    "الوضع الخفيف للمقاطع الأقل من دقيقة بس. " +
-                    "الأغنية دي أطول — استخدم فصل السيرفر للجودة الكاملة."
-                )
-            }
-            if (!modelAvailable()) {
-                throw LiteException(
-                    "نموذج الوضع الخفيف مش مضمّن في نسخة التطبيق دي. " +
-                    "استخدم «فصل بالسيرفر» للجودة الكاملة، أو ابنِ نسخة فيها النموذج (راجع README)."
-                )
-            }
+    suspend fun separate(
+        inputUri: Uri,
+        durationSec: Int,
+        onProgress: ((Float) -> Unit)? = null
+    ): LiteResult = withContext(Dispatchers.Default) {
+        // ١) نموذج MDX الخفيف لو مضمّن في الـ APK والملف قصير (أقل من دقيقة)
+        // ٢) غير كده: فصل DSP كلاسيكي على الجهاز — بيشتغل دايماً لأي أغنية
+        if (modelAvailable() && durationSec in 1..MAX_SECONDS) {
+            separateByModel(inputUri, onProgress)
+        } else {
+            separateByDsp(inputUri, onProgress)
+        }
+    }
 
+    private fun separateByModel(
+        inputUri: Uri,
+        onProgress: ((Float) -> Unit)? = null
+    ): LiteResult {
             // 1) فكّ ترميز الأغنية لـ PCM مونو 44100
             val pcm = decodeToMonoPcm(inputUri)
             if (pcm.size < SAMPLE_RATE / 2) {
@@ -101,6 +108,9 @@ class LiteSeparator(private val context: Context) {
                 val vocImag = FloatArray(freqBins * frames)
                 for (start in 0 until frames step CHUNK_FRAMES) {
                     val len = minOf(CHUNK_FRAMES, frames - start)
+                    onProgress?.invoke(
+                        (start + len).toFloat() / frames.coerceAtLeast(1) * 0.85f
+                    )
                     val input = Array(1) {
                         Array(2) {
                             Array(freqBins) { f ->
@@ -139,11 +149,263 @@ class LiteSeparator(private val context: Context) {
                 val musFile = File(dir, "lite_music_$stamp.wav")
                 writeWavMono(vocFile, vocals)
                 writeWavMono(musFile, music)
-                LiteResult(vocFile, musFile)
+                onProgress?.invoke(1f)
+                LiteResult(vocFile, musFile, "mdx")
             } finally {
                 try { interpreter.close() } catch (_: Exception) {}
             }
         }
+
+
+    // ----------------------------------------------------------------------
+    // فصل DSP كلاسيكي: استخراج القناة الوسطى (Center Extraction) من الستيريو
+    // ----------------------------------------------------------------------
+    /**
+     * في أغلب الأغاني الغناء متمركز في النص (القناتان متشابهتان) والموسيقى
+     * موزّعة على الجنبين. في مجال التردد لكل خلية طيفية:
+     *   mid = (L+R)/2 ، side = (L−R)/2
+     *   center-ness‏ c = |mid|² / (|mid|² + |side|²) ، وقناع الصوت m = c^1.5
+     * «الصوت بس» = mid·m والموسيقى = الأصلي − الصوت. دي تقنية حقيقية
+     * (أساس أجهزة الكاريوكي) — والجودة بتعتمد على توزيع الأغنية الأصلية.
+     */
+    private fun separateByDsp(
+        inputUri: Uri,
+        onProgress: ((Float) -> Unit)? = null
+    ): LiteResult {
+        val (left, right) = decodeToStereoPcm(inputUri)
+        if (left.size < SAMPLE_RATE / 2) {
+            throw LiteException("المقطع قصير أوي (أقل من نص ثانية) — الفصل محتاج أغنية أطول شوية.")
+        }
+        val maxSamples = SAMPLE_RATE * 60 * 12
+        if (left.size > maxSamples) {
+            throw LiteException("المقطع أطول من ١٢ دقيقة — الفصل على الجهاز للمقاطع الأقصر من كده.")
+        }
+        onProgress?.invoke(0.15f)
+
+        val (lRe, lIm, frames) = stft(left)
+        val (rRe, rIm, _) = stft(right)
+        val freqBins = N_FFT / 2 + 1
+        val total = freqBins * frames
+
+        // تمريرة أولى: اكتشاف المونو المزدوج (نفس الإشارة في القناتين)
+        var midEnergy = 0.0
+        var sideEnergy = 0.0
+        for (idx in 0 until total) {
+            val mRe = (lRe[idx] + rRe[idx]).toDouble()
+            val mIm = (lIm[idx] + rIm[idx]).toDouble()
+            val sRe = (lRe[idx] - rRe[idx]).toDouble()
+            val sIm = (lIm[idx] - rIm[idx]).toDouble()
+            midEnergy += mRe * mRe + mIm * mIm
+            sideEnergy += sRe * sRe + sIm * sIm
+        }
+        val dualMono = sideEnergy < midEnergy * 1e-4
+
+        val vocRe = FloatArray(total)
+        val vocIm = FloatArray(total)
+        val musLRe = FloatArray(total)
+        val musLIm = FloatArray(total)
+        val musRRe = FloatArray(total)
+        val musRIm = FloatArray(total)
+
+        for (f in 0 until freqBins) {
+            val hz = f.toFloat() * SAMPLE_RATE / N_FFT
+            for (t in 0 until frames) {
+                val idx = f * frames + t
+                val midRe = (lRe[idx] + rRe[idx]) * 0.5f
+                val midIm = (lIm[idx] + rIm[idx]) * 0.5f
+
+                val mask: Float = if (dualMono) {
+                    // مفيش ستيريو أصلاً: وزن نطاق الصوت البشري التقريبي
+                    when {
+                        hz < 70f -> 0.10f
+                        hz < 250f -> 0.45f
+                        hz < 3_400f -> 0.92f
+                        hz < 8_000f -> 0.55f
+                        else -> 0.22f
+                    }
+                } else {
+                    val sideRe = (lRe[idx] - rRe[idx]) * 0.5f
+                    val sideIm = (lIm[idx] - rIm[idx]) * 0.5f
+                    val midE = (midRe * midRe + midIm * midIm).toDouble()
+                    val sideE = (sideRe * sideRe + sideIm * sideIm).toDouble()
+                    val c = (midE / (midE + sideE + 1e-12)).toFloat()
+                    var m = Math.pow(c.toDouble(), 1.5).toFloat()
+                    // المحتوى فوق ~١٢ كيلوهرتز نادراً صوت بس — نخففه تدريجياً
+                    if (hz > 12_000f) {
+                        val k = ((hz - 12_000f) / 10_000f).coerceIn(0f, 1f)
+                        m *= (1f - 0.45f * k)
+                    }
+                    m
+                }
+
+                val vRe = midRe * mask
+                val vIm = midIm * mask
+                vocRe[idx] = vRe
+                vocIm[idx] = vIm
+                musLRe[idx] = lRe[idx] - vRe
+                musLIm[idx] = lIm[idx] - vIm
+                musRRe[idx] = rRe[idx] - vRe
+                musRIm[idx] = rIm[idx] - vIm
+            }
+            if (f % 128 == 0) {
+                onProgress?.invoke(0.15f + 0.55f * (f.toFloat() / freqBins))
+            }
+        }
+        onProgress?.invoke(0.75f)
+
+        val vocals = istft(vocRe, vocIm, frames, left.size)
+        onProgress?.invoke(0.9f)
+        val musicL = istft(musLRe, musLIm, frames, left.size)
+        val musicR = istft(musRRe, musRIm, frames, right.size)
+
+        val dir = File(context.cacheDir, "safa-lite").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        val vocFile = File(dir, "dsp_vocals_$stamp.wav")
+        val musFile = File(dir, "dsp_music_$stamp.wav")
+        // الصوت بيتحفظ ستيريو (نفس الإشارة في القناتين) عشان يتعزف في أي مشغّل
+        writeWavStereo(vocFile, vocals, vocals)
+        writeWavStereo(musFile, musicL, musicR)
+        onProgress?.invoke(1f)
+        return LiteResult(vocFile, musFile, "dsp")
+    }
+
+    /** فكّ أي ملف صوت إلى PCM ستيريو 44100 (قنوات منفصلة — أساس فصل DSP). */
+    private fun decodeToStereoPcm(uri: Uri): Pair<FloatArray, FloatArray> {
+        val extractor = MediaExtractor()
+        var left = FloatArray(1 shl 16)
+        var right = FloatArray(1 shl 16)
+        var count = 0
+        var sourceRate = SAMPLE_RATE
+
+        fun appendPair(l: Float, r: Float) {
+            if (count >= left.size) {
+                val newSize = left.size * 2
+                left = left.copyOf(newSize)
+                right = right.copyOf(newSize)
+            }
+            left[count] = l.coerceIn(-1f, 1f)
+            right[count] = r.coerceIn(-1f, 1f)
+            count++
+        }
+
+        try {
+            extractor.setDataSource(context, uri, null)
+            val trackIdx = (0 until extractor.trackCount).firstOrNull { i ->
+                extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)
+                    ?.startsWith("audio/") == true
+            } ?: throw LiteException("الملف ده مش صوت… أو الصيغة مش مدعومة على الجهاز.")
+
+            val format = extractor.getTrackFormat(trackIdx)
+            try {
+                sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            } catch (_: Exception) { /* يبقى الافتراضي 44100 */ }
+            val srcChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+
+            extractor.selectTrack(trackIdx)
+            val codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(format, null, null, 0)
+            codec.start()
+
+            val info = MediaCodec.BufferInfo()
+            var sawEos = false
+            while (!sawEos) {
+                val inIdx = codec.dequeueInputBuffer(10_000)
+                if (inIdx >= 0) {
+                    val inBuf = codec.getInputBuffer(inIdx)!!
+                    val size = extractor.readSampleData(inBuf, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        sawEos = true
+                    } else {
+                        codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
+                    }
+                }
+                var outIdx = codec.dequeueOutputBuffer(info, 0)
+                while (outIdx >= 0) {
+                    val outBuf = codec.getOutputBuffer(outIdx)!!
+                    val shorts = ShortArray(info.size / 2)
+                    outBuf.order(ByteOrder.nativeOrder())
+                    outBuf.rewind()
+                    outBuf.position(info.offset)
+                    outBuf.asShortBuffer().get(shorts)
+                    var i = 0
+                    while (i < shorts.size) {
+                        val lv = shorts[i] / 32768f
+                        val rv = if (srcChannels > 1 && i + 1 < shorts.size) {
+                            shorts[i + 1] / 32768f
+                        } else {
+                            lv
+                        }
+                        appendPair(lv, rv)
+                        i += srcChannels
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    outIdx = codec.dequeueOutputBuffer(info, 0)
+                    if (count > SAMPLE_RATE * 60 * 13) {
+                        throw LiteException(
+                            "المقطع أطول من ١٢ دقيقة — الفصل على الجهاز للمقاطع الأقصر من كده."
+                        )
+                    }
+                }
+            }
+            try { codec.stop() } catch (_: Exception) { }
+            try { codec.release() } catch (_: Exception) { }
+        } finally {
+            try { extractor.release() } catch (_: Exception) { }
+        }
+
+        val l = left.copyOf(count)
+        val r = right.copyOf(count)
+        return resampleIfNeeded(l, sourceRate) to resampleIfNeeded(r, sourceRate)
+    }
+
+    /** كتابة WAV ستيريو PCM16 (بكتلات صغيرة عشان الذاكرة). */
+    private fun writeWavStereo(file: File, left: FloatArray, right: FloatArray) {
+        val frames = minOf(left.size, right.size)
+        val dataBytes = frames * 4
+        FileOutputStream(file).use { fos ->
+            fun writeAscii(sText: String) { fos.write(sText.toByteArray(Charsets.US_ASCII)) }
+            fun writeIntLE(v: Int) {
+                fos.write(v and 0xFF); fos.write((v shr 8) and 0xFF)
+                fos.write((v shr 16) and 0xFF); fos.write((v shr 24) and 0xFF)
+            }
+            fun writeShortLE(v: Int) {
+                fos.write(v and 0xFF); fos.write((v shr 8) and 0xFF)
+            }
+            writeAscii("RIFF")
+            writeIntLE(36 + dataBytes)
+            writeAscii("WAVE")
+            writeAscii("fmt ")
+            writeIntLE(16)
+            writeShortLE(1)               // PCM
+            writeShortLE(2)               // قناتان
+            writeIntLE(SAMPLE_RATE)
+            writeIntLE(SAMPLE_RATE * 4)   // معدل البايتات
+            writeShortLE(4)               // block align
+            writeShortLE(16)              // بت لكل عينة
+            writeAscii("data")
+            writeIntLE(dataBytes)
+
+            val buffer = ByteBuffer.allocate(65_536 * 4).order(ByteOrder.LITTLE_ENDIAN)
+            var i = 0
+            while (i < frames) {
+                buffer.clear()
+                val n = minOf(65_536, frames - i)
+                for (j in 0 until n) {
+                    buffer.putShort(
+                        (left[i + j].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+                    )
+                    buffer.putShort(
+                        (right[i + j].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+                    )
+                }
+                fos.write(buffer.array(), 0, n * 4)
+                i += n
+            }
+        }
+    }
 
     private fun loadInterpreter(): Interpreter {
         val buffer: MappedByteBuffer = try {

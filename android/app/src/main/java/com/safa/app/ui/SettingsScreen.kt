@@ -31,7 +31,13 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -80,8 +86,30 @@ fun SettingsScreen(
 ) {
     val surfaceAlpha = LocalSurfaceAlpha.current
     val playerUi by playerVm.uiState.collectAsState()
+    val playerEngine by playerVm.playerState.collectAsState()
     val safaUi by safaVm.state.collectAsState()
     var showAppearance by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    // النسخ الاحتياطي: تصدير (إنشاء ملف) واستعادة (فتح ملف) — بملف JSON واحد
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            playerVm.exportBackupTo(uri) { msg ->
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            playerVm.importBackupFrom(uri) { msg ->
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -104,7 +132,7 @@ fun SettingsScreen(
             Column(Modifier.weight(1f)) {
                 Text("الإعدادات", fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White)
                 Text(
-                    "المظهر • الخلفية • سجل الفصل",
+                    "المظهر • التشغيل • النسخ الاحتياطي",
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.55f)
                 )
@@ -184,6 +212,112 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(16.dp))
 
+        // ---------- قسم التشغيل ----------
+        SectionHeader(icon = SafaIconKind.Play, title = "التشغيل")
+        SettingsCard {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                SettingSwitchRow(
+                    label = "انتقال ناعم (Crossfade)",
+                    subtitle = "الأغنية الجاية تدخل بالتدريج والصوت يوطى في آخر الحالية",
+                    checked = playerEngine.crossfade,
+                    onCheckedChange = { on -> playerVm.setCrossfade(on, playerEngine.crossfadeSec) }
+                )
+                if (playerEngine.crossfade) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "مدة التلاشي بين الأغاني",
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(2, 4, 6, 10, 15).forEach { sec ->
+                            val selected = playerEngine.crossfadeSec == sec
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = surfaceAlpha * 0.6f)
+                                    )
+                                    .clickable { playerVm.setCrossfade(true, sec) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "${sec}ث", fontSize = 14.sp, fontWeight = FontWeight.Black,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                SettingSwitchRow(
+                    label = "إبقاء الشاشة مضيئة",
+                    subtitle = "الشاشة تفضل منورة أثناء التشغيل في شاشة المشغّل",
+                    checked = playerUi.keepScreenOn,
+                    onCheckedChange = { playerVm.setKeepScreenOn(it) }
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SafaGlyph(SafaIconKind.Check, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "الفصل بين الأغاني في الطابور سلس من غير أي فجوة (Gapless) — شغال دايماً في كل الأوضاع.",
+                        fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- قسم النسخ الاحتياطي ----------
+        SectionHeader(icon = SafaIconKind.Download, title = "النسخ الاحتياطي")
+        SettingsCard {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    "احفظ كل بياناتك — المفضلة، قوائم التشغيل، الأخيرة، عدّادات التشغيل، الكلمات، والإعدادات — في ملف واحد، واستعده في أي وقت أو على تليفون جديد.",
+                    fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.65f), lineHeight = 20.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = { exportLauncher.launch("soundaso-backup.json") },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    SafaGlyph(SafaIconKind.Download, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("تصدير نسخة احتياطية", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    SafaGlyph(SafaIconKind.Upload, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("استعادة من نسخة احتياطية", fontWeight = FontWeight.Black, fontSize = 15.sp, color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
         // ---------- قسم السجل ----------
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             SectionHeader(icon = SafaIconKind.Clock, title = "سجل الفصل", modifier = Modifier.weight(1f))
@@ -229,13 +363,13 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("SOUND ASO", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Text("مشغل موسيقى • صَفا — إصدار 2.0.0", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
+                        Text("مشغل موسيقى • صَفا — إصدار 2.1.0", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "صَفا يفصل الكلمات عن الموسيقى على جهازك (محرك خفيف) أو على السيرفر لجودة أعلى. " +
-                        "كل عمليات المكتبة والتشغيل محلية بالكامل.",
+                    "صَفا يفصل الكلمات عن الموسيقى على جهازك بالكامل من غير نت (فصل كلاسيكي ذكي). " +
+                        "كل عمليات المكتبة والتشغيل والفصل محلية بالكامل — مفيش حاجة بتتبعّت برّه جهازك.",
                     fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.65f), lineHeight = 20.sp
                 )
                 Spacer(Modifier.height(10.dp))
@@ -464,5 +598,29 @@ private fun AppearanceSheetHost(playerVm: PlayerViewModel, onDismiss: () -> Unit
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         WallpaperPickerContent(playerVm)
+    }
+}
+
+/** صف مفتاح تشغيل/إيقاف مع عنوان ووصف. */
+@Composable
+private fun SettingSwitchRow(
+    label: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(
+                subtitle, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.55f)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

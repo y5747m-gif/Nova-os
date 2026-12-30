@@ -312,4 +312,115 @@ object PlayerStore {
 
     fun loadLyrics(context: Context, trackId: Long): String? =
         prefs(context).getString("lyrics_$trackId", null)
+
+    // ----------------------------------------------------------------------
+    // إبقاء الشاشة مضيئة أثناء التشغيل في شاشة المشغّل (اختياري)
+    // ----------------------------------------------------------------------
+    fun loadKeepScreenOn(context: Context): Boolean =
+        prefs(context).getBoolean("keep_screen_on", false)
+
+    fun saveKeepScreenOn(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("keep_screen_on", on).apply()
+    }
+
+    // ----------------------------------------------------------------------
+    // النسخ الاحتياطي الكامل (تصدير/استعادة كل بيانات المشغّل المحلية):
+    // المفضلة، قوائم التشغيل، عدّادات التشغيل، الأخيرة، الكلمات، الإعدادات.
+    // ملف JSON واحد بيتنقل بين الهواتف أو بيتخزن في Drive/فلاشة.
+    // ----------------------------------------------------------------------
+    private val backupStringKeys = listOf(
+        "favorites", "playlists", "play_counts", "recents", "eq_state",
+        "theme_id", "wallpaper"
+    )
+
+    fun exportBackup(context: Context): String {
+        val all = prefs(context).all
+        val root = JSONObject()
+        root.put("app", "SoundASO")
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val strings = JSONObject()
+        backupStringKeys.forEach { k -> (all[k] as? String)?.let { strings.put(k, it) } }
+        root.put("strings", strings)
+
+        val numbers = JSONObject()
+        listOf("wallpaper_dim", "wallpaper_blur", "surface_alpha", "speed").forEach { k ->
+            (all[k] as? Number)?.let { numbers.put(k, it.toDouble()) }
+        }
+        listOf("repeat_mode", "crossfade_sec").forEach { k ->
+            (all[k] as? Number)?.let { numbers.put(k, it.toInt()) }
+        }
+        root.put("numbers", numbers)
+
+        val booleans = JSONObject()
+        listOf("shuffle", "crossfade", "keep_screen_on").forEach { k ->
+            (all[k] as? Boolean)?.let { booleans.put(k, it) }
+        }
+        root.put("booleans", booleans)
+
+        val lyrics = JSONObject()
+        all.forEach { (k, v) ->
+            if (k.startsWith("lyrics_") && v is String) lyrics.put(k, v)
+        }
+        root.put("lyrics", lyrics)
+        return root.toString(2)
+    }
+
+    /**
+     * استعادة من ملف نسخة احتياطية — بيرجع عدد الأغاني المفضلة المستعادة
+     * (مؤشر سريع للنجاح)، أو -1 لو الملف مش نسخة صالحة.
+     */
+    fun importBackup(context: Context, json: String): Int {
+        val root = try {
+            JSONObject(json)
+        } catch (_: Exception) {
+            return -1
+        }
+        if (root.optString("app") != "SoundASO") return -1
+
+        val editor = prefs(context).edit()
+        var favoritesCount = 0
+        root.optJSONObject("strings")?.let { strings ->
+            val keys = strings.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = strings.optString(k)
+                editor.putString(k, v)
+                if (k == "favorites") {
+                    favoritesCount = try {
+                        JSONArray(v).length()
+                    } catch (_: Exception) {
+                        0
+                    }
+                }
+            }
+        }
+        root.optJSONObject("numbers")?.let { numbers ->
+            val keys = numbers.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                when (k) {
+                    "repeat_mode", "crossfade_sec" -> editor.putInt(k, numbers.optInt(k))
+                    else -> editor.putFloat(k, numbers.optDouble(k).toFloat())
+                }
+            }
+        }
+        root.optJSONObject("booleans")?.let { booleans ->
+            val keys = booleans.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                editor.putBoolean(k, booleans.optBoolean(k))
+            }
+        }
+        root.optJSONObject("lyrics")?.let { lyrics ->
+            val keys = lyrics.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (k.startsWith("lyrics_")) editor.putString(k, lyrics.optString(k))
+            }
+        }
+        editor.apply()
+        return favoritesCount
+    }
 }

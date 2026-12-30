@@ -13,4 +13,7 @@
     <string name="notif_channel_playback">التشغيل</string>
     <string name="notif_channel_playback_desc">أزرار تحكم في الأغنية اللي شغالة</string>
     <string name="notif_now_playing">يُشغَّل الآن في Sound ASO</string>
+
+    <!-- ويدجت الشاشة الرئيسية -->
+    <string name="widget_desc">مشغّل Sound ASO المصغّر — تحكم سريع في الأغنية الحالية</string>
 </resources>

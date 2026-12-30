@@ -16,7 +16,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.safa.app.data.EqState
 import com.safa.app.data.MusicTrack
-import com.safa.app.data.PlayerNotifier
+import com.safa.app.data.PlaybackService
+import com.safa.app.data.PlayerWidget
 import com.safa.app.data.PlayerStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,8 @@ data class EngineState(
     val crossfadeSec: Int = 4,
     /** باقي مؤقّت النوم بالملي ثانية — وسالب يعني مطفي */
     val sleepRemainingMs: Long = -1L,
+    /** مؤقّت نوم «بعد الأغنية دي» شغال؟ */
+    val sleepAfterTrack: Boolean = false,
     val trackChangedAt: Long = 0L,
     /** آخر خطأ تشغيل (للعرض على المستخدم بدل الصمت) */
     val errorMessage: String? = null
@@ -114,6 +117,7 @@ class PlayerEngine(private val appContext: Context) {
 
     // تلاشي ومؤقّت
     private var sleepDeadlineMs: Long = -1L
+    private var sleepAfterTrackPending: Boolean = false
     private var errorRetryCount = 0
     private var wasFaded: Boolean = false
 
@@ -138,6 +142,11 @@ class PlayerEngine(private val appContext: Context) {
                     errorRetryCount = 0
                     ensureEffects()
                     applyEq(lastEq)
+                }
+                if (playbackState == Player.STATE_ENDED) {
+                    // القائمة خلصت فعلاً (بدون تكرار) — نشيل الإشعار والخدمة الأمامية
+                    PlaybackService.stop(appContext)
+                    PlayerWidget.updateAll(appContext)
                 }
                 pushState()
             }
@@ -166,6 +175,14 @@ class PlayerEngine(private val appContext: Context) {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 errorRetryCount = 0
+                if (sleepAfterTrackPending &&
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    // مؤقّت النوم «بعد الأغنية دي» — نقف بدل ما نكمّل للأغنية الجاية
+                    sleepAfterTrackPending = false
+                    _state.update { it.copy(sleepAfterTrack = false) }
+                    player.pause()
+                }
                 _state.update {
                     it.copy(
                         currentTrackId = currentTrackIdFromPlayer(),
@@ -196,7 +213,7 @@ class PlayerEngine(private val appContext: Context) {
         if (playOrder.isEmpty()) {
             player.clearMediaItems()
             _state.update { it.copy(queueIds = emptyList(), currentTrackId = -1, currentIndex = -1) }
-            PlayerNotifier.cancel(appContext)
+            syncNotifier()
             return
         }
         val startIndex = playOrder.indexOfFirst { it.id == startTrack?.id }.coerceAtLeast(0)
@@ -208,12 +225,14 @@ class PlayerEngine(private val appContext: Context) {
         player.volume = 1f
         wasFaded = false
         sleepDeadlineMs = -1L
+        sleepAfterTrackPending = false
         _state.update {
             it.copy(
                 queueIds = playOrder.map { t -> t.id },
                 currentTrackId = startTrack?.id ?: -1L,
                 currentIndex = startIndex,
                 shuffle = shuffleOn,
+                sleepAfterTrack = false,
                 trackChangedAt = System.currentTimeMillis(),
                 errorMessage = null
             )
@@ -244,6 +263,102 @@ class PlayerEngine(private val appContext: Context) {
                 currentIndex = idx,
                 trackChangedAt = System.currentTimeMillis()
             )
+        }
+        syncNotifier()
+    }
+
+
+    // ----------------------------------------------------------------------
+    // إدارة الطابور (إزالة/نقل/تشغيل تالي — مميزات بريميوم هنا مجاناً)
+    // ----------------------------------------------------------------------
+    /** إزالة أغنية من طابور التشغيل الحالي (الأساسية والترتيب الفعلي معاً). */
+    fun removeFromQueue(trackId: Long) {
+        val idx = playOrder.indexOfFirst { it.id == trackId }
+        if (idx < 0) return
+        playOrder = playOrder.filter { it.id != trackId }
+        baseQueue = baseQueue.filter { it.id != trackId }
+        try { player.removeMediaItem(idx) } catch (_: Exception) { }
+        if (playOrder.isEmpty()) {
+            _state.update {
+                it.copy(queueIds = emptyList(), currentTrackId = -1, currentIndex = -1)
+            }
+        } else {
+            pushState()
+        }
+        syncNotifier()
+    }
+
+    /** نقل أغنية مكان واحد فوق/تحت في الطابور (delta = ‎+1/-1‎). */
+    fun moveInQueue(trackId: Long, delta: Int) {
+        val from = playOrder.indexOfFirst { it.id == trackId }
+        if (from < 0) return
+        val to = (from + delta).coerceIn(0, playOrder.lastIndex)
+        if (to == from) return
+        val item = playOrder[from]
+        val reordered = playOrder.toMutableList()
+        reordered.removeAt(from)
+        reordered.add(to, item)
+        playOrder = reordered
+        try { player.moveMediaItem(from, to) } catch (_: Exception) { }
+        _state.update {
+            it.copy(
+                queueIds = playOrder.map { t -> t.id },
+                currentIndex = player.currentMediaItemIndex
+            )
+        }
+    }
+
+    /**
+     * إضافة أغنية للطابور: [playNext] = «تشغيل التالي» (بعد الحالية مباشرة)
+     * وإلا في الآخر. لو الأغنية موجودة أصلاً بتتنقل مكانها الجديد.
+     */
+    fun enqueueTrack(track: MusicTrack, playNext: Boolean) {
+        val existingIdx = playOrder.indexOfFirst { it.id == track.id }
+        if (existingIdx >= 0) {
+            if (track.id == currentTrackIdFromPlayer()) return
+            playOrder = playOrder.filter { it.id != track.id }
+            baseQueue = baseQueue.filter { it.id != track.id }
+            try { player.removeMediaItem(existingIdx) } catch (_: Exception) { }
+        }
+        val targetIdx = if (playNext) {
+            (player.currentMediaItemIndex + 1).coerceIn(0, playOrder.size)
+        } else {
+            playOrder.size
+        }
+        val currentId = currentTrackIdFromPlayer()
+        val baseIdx = baseQueue.indexOfFirst { it.id == currentId }
+        baseQueue = baseQueue.toMutableList().apply {
+            add(if (playNext && baseIdx >= 0) baseIdx + 1 else size, track)
+        }
+        playOrder = playOrder.toMutableList().apply { add(targetIdx, track) }
+        try { player.addMediaItem(targetIdx, track.toMediaItem()) } catch (_: Exception) { }
+        _state.update { it.copy(queueIds = playOrder.map { t -> t.id }) }
+        syncNotifier()
+    }
+
+    /** مسح الطابور كله ما عدا الأغنية الحالية. */
+    fun clearQueueExceptCurrent() {
+        val current = currentTrack()
+        if (current == null) {
+            baseQueue = emptyList()
+            playOrder = emptyList()
+            try { player.clearMediaItems() } catch (_: Exception) { }
+            _state.update {
+                it.copy(queueIds = emptyList(), currentTrackId = -1, currentIndex = -1)
+            }
+            syncNotifier()
+            return
+        }
+        baseQueue = listOf(current)
+        playOrder = listOf(current)
+        val curIdx = player.currentMediaItemIndex
+        for (i in player.mediaItemCount - 1 downTo 0) {
+            if (i != curIdx) {
+                try { player.removeMediaItem(i) } catch (_: Exception) { }
+            }
+        }
+        _state.update {
+            it.copy(queueIds = listOf(current.id), currentIndex = 0)
         }
         syncNotifier()
     }
@@ -357,12 +472,23 @@ class PlayerEngine(private val appContext: Context) {
     // ----------------------------------------------------------------------
     fun startSleepTimer(minutes: Int) {
         sleepDeadlineMs = System.currentTimeMillis() + minutes * 60_000L
-        _state.update { it.copy(sleepRemainingMs = minutes * 60_000L) }
+        sleepAfterTrackPending = false
+        _state.update {
+            it.copy(sleepRemainingMs = minutes * 60_000L, sleepAfterTrack = false)
+        }
     }
 
     fun cancelSleepTimer() {
         sleepDeadlineMs = -1L
-        _state.update { it.copy(sleepRemainingMs = -1L) }
+        sleepAfterTrackPending = false
+        _state.update { it.copy(sleepRemainingMs = -1L, sleepAfterTrack = false) }
+    }
+
+    /** مؤقّت نوم «بعد الأغنية دي» — يوقف التشغيل مع انتهاء الأغنية الحالية. */
+    fun sleepAfterCurrentTrack() {
+        sleepDeadlineMs = -1L
+        sleepAfterTrackPending = true
+        _state.update { it.copy(sleepRemainingMs = -1L, sleepAfterTrack = true) }
     }
 
     // ----------------------------------------------------------------------
@@ -612,10 +738,11 @@ class PlayerEngine(private val appContext: Context) {
     private fun syncNotifier() {
         val track = currentTrack()
         if (track == null) {
-            PlayerNotifier.cancel(appContext)
+            PlaybackService.stop(appContext)
         } else {
-            PlayerNotifier.update(appContext, track.title, track.artist, player.isPlaying)
+            PlaybackService.update(appContext, track, player.isPlaying)
         }
+        PlayerWidget.updateAll(appContext)
     }
 
     /** تحرير الموارد (للعزل الكامل — المحرك عادة يعيش عمر التطبيق). */
