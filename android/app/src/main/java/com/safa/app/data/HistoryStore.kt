@@ -62,6 +62,12 @@ object HistoryStore {
         }
     }
 
+    /** مسح السجل كله (من زر «مسح الكل» في شاشة مكتبتي/السجل). */
+    fun clear(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY).apply()
+    }
+
     fun save(context: Context, entries: List<HistoryEntry>) {
         val arr = JSONArray()
         entries.forEach { e ->

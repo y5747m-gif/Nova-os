@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { fmtSize, fmtTime } from '../api';
+import { HeadphonesIcon, MusicNoteIcon, StarIcon, WaveformIcon } from './Icons';
 
 const ACCEPT =
   'audio/mpeg,audio/mp3,audio/x-mp3,audio/wav,audio/x-wav,audio/ogg,audio/flac,audio/aac,audio/mp4,audio/m4a,audio/opus,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus';
@@ -65,7 +66,7 @@ export default function UploadBox({
             onClick={() => inputRef.current?.click()}
             className="btn-gold rounded-2xl px-8 py-4 text-xl sm:text-2xl font-black w-full sm:w-auto"
           >
-            🎵 اختار أغنية من تليفونك
+            <span className="inline-flex items-center justify-center gap-2.5"><MusicNoteIcon size={24} /> اختار أغنية من تليفونك</span>
           </button>
           <p className="mt-4 text-sea-300/90 font-semibold">
             أو اسحب أي ملف صوت وسيبه هنا
@@ -97,8 +98,8 @@ export default function UploadBox({
                 className="w-16 h-16 rounded-2xl object-cover border border-gold-500/40 shadow-card"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-abyss-700 border border-gold-500/30 flex items-center justify-center text-3xl shadow-card">
-                🎧
+              <div className="w-16 h-16 rounded-2xl bg-abyss-700 border border-gold-500/30 flex items-center justify-center text-gold-400 shadow-card">
+                <HeadphonesIcon size={30} />
               </div>
             )}
             <div className="min-w-0 flex-1">
@@ -147,7 +148,7 @@ export default function UploadBox({
                       : 'bg-white/5 border border-white/10 hover:bg-white/10'
                   } ${!isPro ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
-                  ٤ مسارات {isPro ? '' : '⭐ برو'}
+                  <span className="inline-flex items-center gap-1.5 justify-center">٤ مسارات {!isPro && <><StarIcon size={14} /> برو</>}</span>
                 </button>
               </div>
               <p className="mt-2 text-xs text-white/50">
@@ -175,7 +176,7 @@ export default function UploadBox({
             disabled={busy}
             className="btn-gold rounded-2xl px-8 py-4 text-xl sm:text-2xl font-black w-full mt-5 disabled:cursor-not-allowed"
           >
-            {stems === 4 ? '✨ افصل الأغنية (٤ مسارات)' : '✨ شيل الموسيقى من الأغنية'}
+            <span className="inline-flex items-center justify-center gap-2.5"><WaveformIcon size={22} />{stems === 4 ? 'افصل الأغنية (٤ مسارات)' : 'شيل الموسيقى من الأغنية'}</span>
           </button>
           <p className="mt-3 text-center text-xs text-white/45">
             بتفصل الأغنية بالذكاء الاصطناعي على السيرفر — هوريك التقدم خطوة بخطوة، مش هنوعدك بحاجة فورية.

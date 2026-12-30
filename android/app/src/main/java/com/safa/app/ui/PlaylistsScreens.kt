@@ -3,6 +3,7 @@ package com.safa.app.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,12 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,26 +94,26 @@ fun PlaylistsScreen(
                 )
             }
             IconButton(onClick = { showCreate = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "قائمة جديدة", tint = Gold500, modifier = Modifier.size(30.dp))
+                Icon(Icons.Filled.Add, contentDescription = "قائمة جديدة", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
             }
         }
         Spacer(Modifier.height(14.dp))
 
         // المجموعات الذكية
         CollectionShortcutRow(
-            emoji = "❤️", title = "المفضلة",
+            icon = Icons.Filled.Favorite, title = "المفضلة",
             subtitle = "${state.favorites.size} أغنية بتحبها",
             onClick = { onOpenCollection("favorites") }
         )
         Spacer(Modifier.height(9.dp))
         CollectionShortcutRow(
-            emoji = "🕘", title = "سُمعت قريبًا",
+            icon = Icons.Filled.History, title = "سُمعت قريبًا",
             subtitle = "${state.recents.size} أغنية أخيرة",
             onClick = { onOpenCollection("recents") }
         )
         Spacer(Modifier.height(9.dp))
         CollectionShortcutRow(
-            emoji = "🏆", title = "الأكثر استماعًا",
+            icon = Icons.Filled.EmojiEvents, title = "الأكثر استماعًا",
             subtitle = "حسب عدّاد تشغيلك",
             onClick = { onOpenCollection("top") }
         )
@@ -115,21 +121,21 @@ fun PlaylistsScreen(
 
         Text(
             "قوائمك (${state.playlists.size})",
-            fontSize = 16.sp, fontWeight = FontWeight.Black, color = Gold400
+            fontSize = 16.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary
         )
         Spacer(Modifier.height(10.dp))
 
         if (state.playlists.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Abyss850),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
                     Modifier.padding(24.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, tint = Gold400, modifier = Modifier.size(44.dp))
+                    Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(44.dp))
                     Spacer(Modifier.height(10.dp))
                     Text("لسه مفيش قوائم", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
                     Spacer(Modifier.height(6.dp))
@@ -178,11 +184,11 @@ fun PlaylistsScreen(
                         if (name.isNotBlank()) vm.createPlaylist(name)
                         showCreate = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text("إنشاء", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("إلغاء") } },
-            containerColor = Abyss850
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
         )
     }
 
@@ -206,26 +212,33 @@ fun PlaylistsScreen(
                 ) { Text("حذف", fontWeight = FontWeight.Black) }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("إلغاء") } },
-            containerColor = Abyss850
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
         )
     }
 }
 
 @Composable
-private fun CollectionShortcutRow(emoji: String, title: String, subtitle: String, onClick: () -> Unit) {
+private fun CollectionShortcutRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Abyss850.copy(alpha = 0.9f)),
+        modifier = Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.9f))),
         shape = RoundedCornerShape(18.dp)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(emoji, fontSize = 26.sp)
+            Box(
+                Modifier.size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(11.dp)).background(accentBrush()),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White)
                 Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
             }
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Gold500)
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -243,8 +256,10 @@ private fun PlaylistCard(
         value = firstTrack?.let { withContext(Dispatchers.IO) { MusicLibrary.thumbnail(context, it, 144) } }
     }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Abyss850.copy(alpha = 0.9f)),
+        modifier = Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.9f))),
         shape = RoundedCornerShape(18.dp)
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -256,10 +271,10 @@ private fun PlaylistCard(
                 )
             } else {
                 Box(
-                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Abyss950),
+                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(accentBrush()),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400)
+                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -345,17 +360,17 @@ fun CollectionScreen(
     val state by vm.uiState.collectAsState()
     val (title, subtitle, tracks) = when (kind) {
         "favorites" -> Triple(
-            "❤️ المفضلة",
+            "المفضلة",
             "الأغاني اللي قلبت عليها من المشغّل أو المكتبة",
             vm.favoritesResolved()
         )
         "recents" -> Triple(
-            "🕘 سُمعت قريبًا",
+            "سُمعت قريبًا",
             "آخر ما شغّلته — جاهز يكمّل من حيث وقفت",
             vm.recentsResolved()
         )
         else -> Triple(
-            "🏆 الأكثر استماعًا",
+            "الأكثر استماعًا",
             "حسب عدّاد التشغيل على جهازك",
             vm.mostPlayedResolved(30)
         )
@@ -409,7 +424,7 @@ private fun TrackListScaffold(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Gold400)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.tertiary)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -424,7 +439,7 @@ private fun TrackListScaffold(
                 Button(
                     onClick = onPlayAll,
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Color(0xFF2A1C00))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -437,14 +452,14 @@ private fun TrackListScaffold(
         if (tracks.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Abyss850),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
                     Modifier.padding(24.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("📭", fontSize = 34.sp)
+                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
                     Spacer(Modifier.height(8.dp))
                     Text(
                         emptyText, fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f),
@@ -484,7 +499,7 @@ private fun SimpleTrackRow(
     }
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Abyss850.copy(alpha = 0.85f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.85f))),
         shape = RoundedCornerShape(18.dp)
     ) {
         Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -496,10 +511,10 @@ private fun SimpleTrackRow(
                 )
             } else {
                 Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Abyss950),
+                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold400)
+                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 }
             }
             Spacer(Modifier.width(11.dp))
@@ -513,7 +528,7 @@ private fun SimpleTrackRow(
                         append(track.artist)
                         append(" · ")
                         append(SongRepository.formatDuration(track.durationSec))
-                        if (plays > 0) append(" · ▶ $plays")
+                        if (plays > 0) append(" · $plays تشغيل")
                     },
                     fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis

@@ -1,4 +1,5 @@
 import React from 'react';
+import { CheckIcon } from './Icons';
 
 /**
  * Processing screen: animated waveform + REAL progress + 3 steps.
@@ -41,7 +42,7 @@ export default function Processing({ phase, uploadPct, status, title, onCancel }
       key: 'prepare',
       label: 'بنجهّز النتيجة',
       state: serverPct >= 100 ? 'done' : 'pending',
-      detail: serverPct >= 100 ? 'جاهزة 🎉' : 'لسه',
+      detail: serverPct >= 100 ? 'جاهزة' : 'لسه',
     },
   ];
 
@@ -77,7 +78,7 @@ export default function Processing({ phase, uploadPct, status, title, onCancel }
           style={{
             width: `${Math.max(overall, 3)}%`,
             background:
-              'linear-gradient(90deg, #1899d6, #3fb6f2 45%, #f5c33c 100%)',
+              'linear-gradient(90deg, rgb(var(--accent2-rgb)), rgb(var(--accent-rgb)))',
           }}
         >
           <div className="h-full w-full progress-shimmer animate-shimmer" />
@@ -112,7 +113,7 @@ export default function Processing({ phase, uploadPct, status, title, onCancel }
                     : 'bg-white/5 text-white/50 border border-white/10'
               }`}
             >
-              {s.state === 'done' ? '✓' : steps.indexOf(s) + 1}
+              {s.state === 'done' ? <CheckIcon size={16} /> : steps.indexOf(s) + 1}
             </span>
             <span className="flex-1 font-bold">{s.label}</span>
             <span className="text-sm text-white/60 font-semibold">{s.detail}</span>

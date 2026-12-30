@@ -15,6 +15,7 @@ __pycache__/
 *.pyc
 
 # --- Safa: Android build outputs ---
+apk-out/
 android/.gradle/
 android/app/build/
 android/build/

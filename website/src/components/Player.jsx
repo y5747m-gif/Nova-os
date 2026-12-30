@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtTime } from '../api';
+import { FastForwardIcon, HeadphonesIcon, MicIcon, PauseIcon, PlayIcon, RewindIcon, WaveformIcon } from './Icons';
 
 const MODES = [
-  { key: 'original', label: 'الأصلية', icon: '🎧' },
-  { key: 'vocals', label: 'الصوت بس', icon: '🎤' },
-  { key: 'music', label: 'الموسيقى بس', icon: '🎸' },
+  { key: 'original', label: 'الأصلية', Icon: HeadphonesIcon },
+  { key: 'vocals', label: 'الصوت بس', Icon: MicIcon },
+  { key: 'music', label: 'الموسيقى بس', Icon: WaveformIcon },
 ];
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -43,18 +44,6 @@ export default function Player({
   const [duration, setDuration] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(2); // 1x
   const speed = SPEEDS[speedIdx];
-
-  // خلفية المشغّل من صورة المستخدم (تُحفظ في جلسة المتصفح الحالية)
-  const [bg, setBg] = useState(null);
-  const bgInputRef = useRef(null);
-  const onBgPick = (e) => {
-    const f = e.target.files?.[0];
-    if (f) {
-      if (bg) URL.revokeObjectURL(bg);
-      setBg(URL.createObjectURL(f));
-    }
-    e.target.value = '';
-  };
 
   const activeRef = () => audioRefs[mode].current;
   const allRefs = () => [
@@ -181,25 +170,8 @@ export default function Player({
   const hasStems = stems && (stems.drums || stems.bass || stems.other);
 
   return (
-    <div
-      className="card rounded-3xl p-5 sm:p-7 relative overflow-hidden"
-      style={
-        bg
-          ? { backgroundImage: `url(${bg})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-          : undefined
-      }
-    >
-      {bg && (
-        <div className="absolute inset-0" style={{ background: 'rgba(4,9,20,0.82)' }} aria-hidden="true" />
-      )}
+    <div className="card rounded-3xl p-5 sm:p-7 relative overflow-hidden">
       <div className="relative">
-      <input
-        ref={bgInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={onBgPick}
-      />
       {/* Hidden synced audio elements */}
       <audio
         ref={audioRefs.original}
@@ -240,31 +212,8 @@ export default function Player({
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-gold-500/15 border border-gold-500/40 text-gold-400 text-xs font-black px-3 py-1.5">
-          جاهزة 🎉
+          جاهزة
         </span>
-      </div>
-
-      {/* خلفية المشغّل من صورة المستخدم */}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => bgInputRef.current?.click()}
-          className="rounded-xl px-4 py-2 text-sm font-black bg-white/5 border border-gold-500/40 text-gold-400 hover:bg-white/10"
-        >
-          🖼️ خلفية من صوري
-        </button>
-        {bg && (
-          <button
-            type="button"
-            onClick={() => {
-              URL.revokeObjectURL(bg);
-              setBg(null);
-            }}
-            className="rounded-xl px-3 py-2 text-sm font-bold bg-white/5 border border-white/15 text-white/70 hover:bg-white/10"
-          >
-            إزالة الخلفية
-          </button>
-        )}
       </div>
 
       {/* 3-way toggle — instant, same position */}
@@ -286,7 +235,7 @@ export default function Player({
                   : 'bg-white/5 hover:bg-white/10 text-white/80'
               } ${disabled ? 'opacity-35 cursor-not-allowed' : ''}`}
             >
-              <span className="block text-lg leading-none mb-1">{m.icon}</span>
+              <span className="flex justify-center mb-1.5"><m.Icon size={20} /></span>
               {m.label}
             </button>
           );
@@ -337,7 +286,7 @@ export default function Player({
           className="w-12 h-12 rounded-full bg-white/5 border border-white/15 hover:bg-white/10 font-black text-sm"
           aria-label="رجوع ١٠ ثواني"
         >
-          ⏪
+          <RewindIcon size={21} />
         </button>
         <button
           type="button"
@@ -345,7 +294,7 @@ export default function Player({
           className="btn-gold w-16 h-16 rounded-full text-2xl font-black flex items-center justify-center"
           aria-label={playing ? 'إيقاف مؤقت' : 'تشغيل'}
         >
-          {playing ? '⏸' : '▶'}
+          {playing ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
         </button>
         <button
           type="button"
@@ -353,7 +302,7 @@ export default function Player({
           className="w-12 h-12 rounded-full bg-white/5 border border-white/15 hover:bg-white/10 font-black text-sm"
           aria-label="تقديم ١٠ ثواني"
         >
-          ⏩
+          <FastForwardIcon size={21} />
         </button>
       </div>
 
@@ -388,14 +337,14 @@ export default function Player({
           onClick={() => dl('vocals', vocalsUrl, `${base} - الصوت بس.mp3`)}
           className="btn-gold rounded-2xl px-4 py-3.5 font-black"
         >
-          🎤 تحميل الصوت بس · MP3
+          <span className="inline-flex items-center justify-center gap-2"><MicIcon size={19} /> تحميل الصوت بس · MP3</span>
         </button>
         <button
           type="button"
           onClick={() => dl('music', musicUrl, `${base} - الموسيقى بس.mp3`)}
           className="rounded-2xl px-4 py-3.5 font-black bg-sea-500/20 border-2 border-sea-400/60 text-sea-300 hover:bg-sea-500/30 transition"
         >
-          🎸 تحميل الموسيقى بس · MP3
+          <span className="inline-flex items-center justify-center gap-2"><WaveformIcon size={19} /> تحميل الموسيقى بس · MP3</span>
         </button>
         {wav?.vocals && (
           <button
@@ -403,7 +352,7 @@ export default function Player({
             onClick={() => dl('vocals_wav', wav.vocals, `${base} - الصوت بس.wav`)}
             className="rounded-2xl px-4 py-3 font-black bg-white/5 border border-gold-500/40 text-gold-400 hover:bg-white/10"
           >
-            🎤 الصوت بس · WAV ⭐
+            <span className="inline-flex items-center justify-center gap-2"><MicIcon size={18} /> الصوت بس · WAV <span className="text-xs font-black opacity-70">(برو)</span></span>
           </button>
         )}
         {wav?.music && (
@@ -412,7 +361,7 @@ export default function Player({
             onClick={() => dl('music_wav', wav.music, `${base} - الموسيقى بس.wav`)}
             className="rounded-2xl px-4 py-3 font-black bg-white/5 border border-gold-500/40 text-gold-400 hover:bg-white/10"
           >
-            🎸 الموسيقى بس · WAV ⭐
+            <span className="inline-flex items-center justify-center gap-2"><WaveformIcon size={18} /> الموسيقى بس · WAV <span className="text-xs font-black opacity-70">(برو)</span></span>
           </button>
         )}
       </div>
@@ -420,28 +369,28 @@ export default function Player({
       {/* 4-stem downloads */}
       {hasStems && (
         <div className="mt-5 rounded-2xl bg-abyss-950/60 border border-white/10 p-4">
-          <p className="font-black mb-1">⭐ المسارات المنفصلة (٤ مسارات)</p>
+          <p className="font-black mb-1">المسارات المنفصلة (٤ مسارات)</p>
           <p className="text-sm text-white/55 mb-3">
             كل مسار لوحده — حمّل اللي يعجبك وامزجه براحتك.
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {stems.drums && (
               <StemButton
-                label="🥁 الطبول"
+                label="الطبول"
                 url={stems.drums}
                 onClick={() => dl('stem_drums', stems.drums, `${base} - طبول.mp3`)}
               />
             )}
             {stems.bass && (
               <StemButton
-                label="🎛 البيز"
+                label="البيز"
                 url={stems.bass}
                 onClick={() => dl('stem_bass', stems.bass, `${base} - بيز.mp3`)}
               />
             )}
             {stems.other && (
               <StemButton
-                label="🎹 بقية الموسيقى"
+                label="بقية الموسيقى"
                 url={stems.other}
                 onClick={() => dl('stem_other', stems.other, `${base} - بقية الموسيقى.mp3`)}
               />

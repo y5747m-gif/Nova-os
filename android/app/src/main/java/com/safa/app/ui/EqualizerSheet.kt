@@ -47,7 +47,6 @@ import kotlin.math.roundToInt
 data class EqPreset(
     val key: String,
     val label: String,
-    val icon: String,
     val gainsDb: List<Float>,
     val bass: Int = 0,
     val virtualizer: Int = 0,
@@ -55,12 +54,12 @@ data class EqPreset(
 )
 
 val EqPresets = listOf(
-    EqPreset("flat", "مسطّح", "🎛", listOf(0f, 0f, 0f, 0f, 0f)),
-    EqPreset("bass", "بيز قوي", "🔊", listOf(8f, 5f, 2f, -1f, -3f), bass = 700, loudness = 300),
-    EqPreset("vocal", "صوت واضح", "🎤", listOf(-3f, -1f, 4f, 5f, 2f), bass = 100),
-    EqPreset("treble", "لمعة حادة", "✨", listOf(-4f, -2f, 1f, 4f, 8f)),
-    EqPreset("party", "حفلة", "🎉", listOf(6f, 4f, 0f, 3f, 6f), bass = 600, virtualizer = 450, loudness = 600),
-    EqPreset("night", "ليلي هادئ", "🌙", listOf(-5f, -3f, 0f, -2f, -5f), bass = 200)
+    EqPreset("flat", "مسطّح", listOf(0f, 0f, 0f, 0f, 0f)),
+    EqPreset("bass", "بيز قوي", listOf(8f, 5f, 2f, -1f, -3f), bass = 700, loudness = 300),
+    EqPreset("vocal", "صوت واضح", listOf(-3f, -1f, 4f, 5f, 2f), bass = 100),
+    EqPreset("treble", "لمعة حادة", listOf(-4f, -2f, 1f, 4f, 8f)),
+    EqPreset("party", "حفلة نابضة", listOf(6f, 4f, 0f, 3f, 6f), bass = 600, virtualizer = 450, loudness = 600),
+    EqPreset("night", "ليلي هادئ", listOf(-5f, -3f, 0f, -2f, -5f), bass = 200)
 )
 
 private val BAND_LABELS = listOf("60", "250", "1K", "4K", "16K")
@@ -77,7 +76,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Gold400)
+            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.width(8.dp))
             Text(
                 "وحدة تحكم الصوت", fontSize = 20.sp, fontWeight = FontWeight.Black,
@@ -100,23 +99,23 @@ fun EqualizerContent(vm: PlayerViewModel) {
                 val active = eq.preset == preset.key
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (active) Gold500 else Abyss850,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current),
                     modifier = Modifier.clickable { vm.applyPreset(preset) }
                 ) {
                     Text(
-                        "${preset.icon} ${preset.label}",
+                        preset.label,
                         fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        color = if (active) Color(0xFF2A1C00) else Color.White.copy(alpha = 0.8f),
+                        color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
             }
             item {
                 if (eq.preset == "custom") {
-                    Surface(shape = RoundedCornerShape(50), color = Sea500.copy(alpha = 0.35f)) {
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)) {
                         Text(
-                            "✏️ مخصص", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            color = Sea300, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            "مخصص", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
                 }
@@ -134,7 +133,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         formatDb(gainDb), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        color = if (gainDb > 0.05f) Gold400 else Color.White.copy(alpha = 0.6f)
+                        color = if (gainDb > 0.05f) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f)
                     )
                     Spacer(Modifier.height(6.dp))
                     VerticalEqSlider(
@@ -143,7 +142,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
                         onValueChange = { db -> vm.setBand(index, db) }
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Sea300)
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Text("Hz", fontSize = 10.sp, color = Color.White.copy(alpha = 0.4f))
                 }
             }
@@ -153,7 +152,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
 
         // مؤثرات إضافية
         EffectSlider(
-            label = "🔊 تعزيز البيز",
+            label = "تعزيز البيز",
             valueText = "${eq.bass / 10}٪",
             value = eq.bass.toFloat(),
             range = 0f..1000f,
@@ -161,7 +160,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
             onValueChange = { vm.setBass(it.roundToInt()) }
         )
         EffectSlider(
-            label = "🎧 صوت محيطي",
+            label = "صوت محيطي",
             valueText = "${eq.virtualizer / 10}٪",
             value = eq.virtualizer.toFloat(),
             range = 0f..1000f,
@@ -169,7 +168,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
             onValueChange = { vm.setVirtualizer(it.roundToInt()) }
         )
         EffectSlider(
-            label = "📢 رفع مستوى الصوت",
+            label = "رفع مستوى الصوت",
             valueText = formatDb(eq.loudness / 100f),
             value = eq.loudness.toFloat(),
             range = 0f..1500f,
@@ -191,10 +190,10 @@ fun EqualizerContent(vm: PlayerViewModel) {
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Gold500, contentColor = Color(0xFF2A1C00)
+                    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text("🎉 وضع الحفلة", fontWeight = FontWeight.Black)
+                Text("وضع الحفلة", fontWeight = FontWeight.Black)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -218,7 +217,7 @@ private fun EffectSlider(
     Column(Modifier.padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
-            Text(valueText, fontSize = 13.sp, fontWeight = FontWeight.Black, color = Gold400)
+            Text(valueText, fontSize = 13.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary)
         }
         Slider(
             value = value.coerceIn(range),
@@ -226,8 +225,8 @@ private fun EffectSlider(
             valueRange = range,
             enabled = enabled,
             colors = SliderDefaults.colors(
-                thumbColor = Gold400,
-                activeTrackColor = Gold500,
+                thumbColor = MaterialTheme.colorScheme.tertiary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
                 inactiveTrackColor = Color.White.copy(alpha = 0.18f),
                 disabledThumbColor = Color.White.copy(alpha = 0.3f),
                 disabledActiveTrackColor = Color.White.copy(alpha = 0.25f)
@@ -244,6 +243,9 @@ private fun VerticalEqSlider(
     onValueChange: (Float) -> Unit
 ) {
     val fraction = ((valueDb + 15f) / 30f).coerceIn(0f, 1f)
+    // ألوان الرسم بتتاخد هنا لأن كتلة Canvas مش @Composable context
+    val accentColor = MaterialTheme.colorScheme.primary
+    val accentSoftColor = MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         Modifier
             .width(52.dp)
@@ -281,7 +283,7 @@ private fun VerticalEqSlider(
             val fillBottom = maxOf(zeroY, thumbY)
             if (fillBottom > fillTop) {
                 drawRoundRect(
-                    color = if (enabled) Gold500 else Gold500.copy(alpha = 0.35f),
+                    color = if (enabled) accentColor else accentColor.copy(alpha = 0.35f),
                     topLeft = Offset(x, fillTop),
                     size = Size(trackW, fillBottom - fillTop),
                     cornerRadius = CornerRadius(trackW / 2f, trackW / 2f)
@@ -295,12 +297,12 @@ private fun VerticalEqSlider(
             )
             // المقبض
             drawCircle(
-                color = if (enabled) Gold300 else Color.White.copy(alpha = 0.4f),
+                color = if (enabled) accentSoftColor else Color.White.copy(alpha = 0.4f),
                 radius = 12.dp.toPx(),
                 center = Offset(size.width / 2f, thumbY)
             )
             drawCircle(
-                color = if (enabled) Gold600 else Color.Transparent,
+                color = if (enabled) accentColor else Color.Transparent,
                 radius = 12.dp.toPx(),
                 center = Offset(size.width / 2f, thumbY),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())

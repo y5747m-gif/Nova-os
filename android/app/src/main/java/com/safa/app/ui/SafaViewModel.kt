@@ -16,6 +16,7 @@ import com.safa.app.data.HistoryStore
 import com.safa.app.data.Notifications
 import com.safa.app.data.SongRepository
 import com.safa.app.lite.LiteSeparator
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -73,7 +74,9 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<SafaUiState> = _state.asStateFlow()
 
     private var workJob: Job? = null
-    private var api by lazy { SafaApiClient.create(app) }
+    private var apiInstance: com.safa.app.api.SafaApi? = null
+    private val api: com.safa.app.api.SafaApi
+        get() = apiInstance ?: SafaApiClient.create(app).also { apiInstance = it }
 
     init {
         _state.update { it.copy(history = HistoryStore.load(app)) }
@@ -164,7 +167,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reloadApi() {
-        api = SafaApiClient.create(app)
+        apiInstance = SafaApiClient.create(app)
         refreshLimits()
     }
 
@@ -215,7 +218,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
 
             // استطلاع الحالة حتى الانتهاء
             var status = api.status(jobId)
-            while (isActive && status.status != "done" && status.status != "error") {
+            while (currentCoroutineContext().isActive && status.status != "done" && status.status != "error") {
                 _state.update {
                     it.copy(
                         serverProgress = status.progress,
@@ -393,6 +396,18 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
                 history = HistoryStore.load(app),
                 result = if (it.result?.id == entry.id) null else it.result,
                 phase = if (it.result?.id == entry.id) JobPhase.IDLE else it.phase
+            )
+        }
+    }
+
+    /** مسح كل سجل الفصل المحفوظ على الجهاز. */
+    fun clearHistory() {
+        HistoryStore.clear(app)
+        _state.update {
+            it.copy(
+                history = emptyList(),
+                result = null,
+                phase = if (it.phase == JobPhase.DONE) JobPhase.IDLE else it.phase
             )
         }
     }

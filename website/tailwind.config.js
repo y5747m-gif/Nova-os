@@ -1,30 +1,34 @@
 /** @type {import('tailwindcss').Config} */
-// Safa design system: deep abyss blue + gold star (Aso-style premium dark).
+// Sound ASO | Safa — BRAND.md v2. Colour *names* stay stable across the app
+// (abyss/gold/sea) but their values are CSS variables from theme.js, so the
+// six themes + user wallpaper/transparency recolour everything at runtime.
+const rgbVar = (name) => `rgb(var(${name}) / <alpha-value>)`;
+
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
         abyss: {
-          950: '#040914',
-          900: '#071021',
-          850: '#0a1730',
-          800: '#0d1f42',
-          700: '#14305f',
-          600: '#1c4385',
-          500: '#2b5cb3',
+          950: rgbVar('--bg-rgb'),
+          900: rgbVar('--deep-rgb'),
+          850: rgbVar('--surface-rgb'),
+          800: rgbVar('--raised-rgb'),
+          700: rgbVar('--raised-rgb'),
+          600: rgbVar('--raised-rgb'),
+          500: rgbVar('--accent2-rgb'),
         },
         gold: {
-          300: '#ffe9a8',
-          400: '#ffd66b',
-          500: '#f5c33c',
-          600: '#d9a521',
-          700: '#b8861a',
+          300: rgbVar('--accent-soft-rgb'),
+          400: rgbVar('--accent-soft-rgb'),
+          500: rgbVar('--accent-rgb'),
+          600: rgbVar('--accent-rgb'),
+          700: rgbVar('--accent-deep-rgb'),
         },
         sea: {
-          300: '#7fd4ff',
-          400: '#3fb6f2',
-          500: '#1899d6',
+          300: rgbVar('--accent2-soft-rgb'),
+          400: rgbVar('--accent2-rgb'),
+          500: rgbVar('--accent2-rgb'),
         },
       },
       fontFamily: {
@@ -38,9 +42,9 @@ export default {
         ],
       },
       boxShadow: {
-        gold: '0 0 24px rgba(245,195,60,0.35), 0 8px 32px rgba(0,0,0,0.45)',
-        card: '0 12px 40px rgba(0,0,0,0.45)',
-        glow: '0 0 32px rgba(63,182,242,0.25)',
+        gold: '0 1px 2px rgba(0,0,0,0.4)',
+        card: '0 10px 32px rgba(0,0,0,0.35)',
+        glow: 'none',
       },
       keyframes: {
         wave: {
@@ -49,7 +53,7 @@ export default {
         },
         floaty: {
           '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-8px)' },
+          '50%': { transform: 'translateY(-6px)' },
         },
         shimmer: {
           '0%': { backgroundPosition: '200% 0' },

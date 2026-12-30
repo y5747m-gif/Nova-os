@@ -5,7 +5,7 @@
     <!-- قناة إشعارات فصل صَفا -->
     <string name="notif_channel_done">فصل الأغاني</string>
     <string name="notif_channel_done_desc">إشعارات لما فصل الأغنية يخلص</string>
-    <string name="notif_done_title">خلصنا فصل الأغنية 🎉</string>
+    <string name="notif_done_title">خلصنا فصل الأغنية</string>
     <string name="notif_done_text">اسمع دلوقتي: صوت بس وموسيقى بس، وبدّل بينهم في أي لحظة</string>
     <string name="notif_error_title">مقدرتش أكمل الفصل</string>
 

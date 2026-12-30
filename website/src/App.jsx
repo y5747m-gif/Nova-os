@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Logo from './components/Logo';
+import AppearancePanel from './components/AppearancePanel';
+import { AlertIcon, CheckIcon, InfoIcon, MusicNoteIcon } from './components/Icons';
+import { loadAppearance, saveAppearance, applyAppearance } from './theme';
 import UploadBox from './components/UploadBox';
 import Processing from './components/Processing';
 import Player from './components/Player';
@@ -46,6 +49,16 @@ export default function App() {
   // --- library -------------------------------------------------------------
   const [libTick, setLibTick] = useState(0);
   const [libEntry, setLibEntry] = useState(null); // entry being played from library
+
+  // --- appearance (theme + custom photo background + transparency) -----------
+  const [appearance, setAppearance] = useState(loadAppearance);
+  useEffect(() => {
+    applyAppearance(appearance);
+    saveAppearance(appearance);
+  }, [appearance]);
+  const onAppearanceChange = useCallback((patch) => {
+    setAppearance((a) => ({ ...a, ...patch }));
+  }, []);
 
   useEffect(() => {
     getLimits()
@@ -297,8 +310,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      {/* App-wide background: user's photo (dim/blur sliders) or theme gradient */}
+      <div className="app-bg" aria-hidden="true">
+        {appearance.wallpaper && <img src={appearance.wallpaper} alt="" />}
+        <div className="app-bg-dim" />
+      </div>
+
       {/* Header */}
-      <header className="sticky top-0 z-40 backdrop-blur-md bg-abyss-950/70 border-b border-white/10">
+      <header
+        className="sticky top-0 z-40 backdrop-blur-md border-b border-white/10"
+        style={{ backgroundColor: 'rgb(var(--deep-rgb) / var(--surface-alpha))' }}
+      >
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <a href="#top" aria-label="صَفا — الرئيسية">
             <Logo />
@@ -309,19 +331,22 @@ export default function App() {
             <a className="hover:text-gold-400 transition" href="#pricing">الأسعار</a>
             <a className="hover:text-gold-400 transition" href="#faq">الأسئلة الشائعة</a>
           </nav>
-          <a
-            href="#upload"
-            className="btn-gold rounded-xl px-4 py-2.5 font-black text-sm sm:hidden"
-          >
-            ابدأ
-          </a>
+          <div className="flex items-center gap-2">
+            <AppearancePanel appearance={appearance} onChange={onAppearanceChange} />
+            <a
+              href="#upload"
+              className="btn-gold rounded-xl px-4 py-2.5 font-black text-sm sm:hidden"
+            >
+              ابدأ
+            </a>
+          </div>
         </div>
       </header>
 
       <main id="top" className="flex-1 w-full max-w-6xl mx-auto px-4 pb-16">
         {/* Hero */}
         <section className="text-center pt-10 pb-8">
-          <div className="animate-floaty inline-block mb-4">
+          <div className="inline-block mb-4">
             <Logo size={84} withText={false} />
           </div>
           <h1 className="text-4xl sm:text-6xl font-black leading-tight">
@@ -385,7 +410,7 @@ export default function App() {
                   }}
                   className="rounded-2xl px-5 py-3 font-black bg-white/5 border border-white/15 hover:bg-white/10"
                 >
-                  🎵 افصل أغنية تانية
+                  <span className="inline-flex items-center gap-2"><MusicNoteIcon size={19} /> افصل أغنية تانية</span>
                 </button>
                 {phase === 'done' && result && !result.saved && (
                   <span className="text-sm font-bold text-white/50 self-center">
@@ -393,8 +418,8 @@ export default function App() {
                   </span>
                 )}
                 {phase === 'done' && result?.saved && (
-                  <span className="text-sm font-bold text-gold-400 self-center">
-                    ✓ اتحفظت في مكتبتك تحت
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gold-400 self-center">
+                    <CheckIcon size={16} /> اتحفظت في مكتبتك تحت
                   </span>
                 )}
               </div>
@@ -418,13 +443,13 @@ export default function App() {
               role="alert"
               className="mt-4 rounded-2xl border border-red-400/40 bg-red-500/12 px-4 py-3.5 font-bold text-red-200 text-center"
             >
-              ⚠️ {error}
+              <span className="inline-flex items-center justify-center gap-2 flex-wrap"><AlertIcon size={18} className="shrink-0" />{error}</span>
             </div>
           )}
 
           {/* Rights note */}
           <p className="mt-4 text-center text-sm text-white/50 font-semibold leading-relaxed">
-            ℹ️ استخدم صَفا بس مع الأغاني اللي عندك حقوق استخدامها.
+            <span className="inline-flex items-center justify-center gap-1.5 flex-wrap"><InfoIcon size={16} className="shrink-0 text-sea-300" /> استخدم صَفا بس مع الأغاني اللي عندك حقوق استخدامها.</span>
             الملفات بتتمسح من السيرفر تلقائياً بعد ساعة.
           </p>
         </section>

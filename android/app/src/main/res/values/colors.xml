@@ -1,8 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- صَفا: أزرق عميق (Abyss) + ذهبي -->
-    <color name="safa_abyss_950">#040914</color>
-    <color name="safa_abyss_900">#071021</color>
-    <color name="safa_gold_500">#F5C33C</color>
-    <color name="safa_gold_300">#FFE9A8</color>
+    <!-- هوية v3 جلاكسي بنفسجي (المرجع): خلفيات عميقة + بنفسجي->وردي -->
+    <color name="safa_abyss_950">#0E0819</color>
+    <color name="safa_abyss_900">#150C26</color>
+    <color name="safa_gold_500">#A855F7</color>
+    <color name="safa_gold_300">#D8B4FE</color>
 </resources>

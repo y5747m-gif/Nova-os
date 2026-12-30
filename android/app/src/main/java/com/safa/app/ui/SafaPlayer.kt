@@ -2,6 +2,11 @@ package com.safa.app.ui
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -9,10 +14,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 
 /** أوضاع المشغّلة الثلاثة — التبديل فوري وبنفس الموضع. */
-enum class PlayerMode(val label: String, val icon: String) {
-    ORIGINAL("الأصلية", "🎧"),
-    VOCALS("الصوت بس", "🎤"),
-    MUSIC("الموسيقى بس", "🎸")
+enum class PlayerMode(val label: String, val icon: ImageVector) {
+    ORIGINAL("الأصلية", Icons.Filled.MusicNote),
+    VOCALS("الصوت بس", Icons.Filled.Mic),
+    MUSIC("الموسيقى بس", Icons.Filled.GraphicEq)
 }
 
 /**
@@ -27,6 +32,9 @@ class SafaPlayer(context: Context) {
 
     var mode: PlayerMode = PlayerMode.ORIGINAL
         private set
+
+    /** الأوضاع اللي ليها مصدر صوت فعلياً (بتتحدد في setSources). */
+    private var availableModesInternal: Set<PlayerMode> = setOf(PlayerMode.ORIGINAL)
 
     private var onPlayingChanged: ((Boolean) -> Unit)? = null
     private var onEnded: (() -> Unit)? = null
@@ -73,13 +81,13 @@ class SafaPlayer(context: Context) {
                 p.prepare()
             }
         }
+        availableModesInternal = map.filterValues { !it.isNullOrBlank() }.keys.toSet()
         // صفّي المواضع على صفر واختر الوضع الابتدائي
         players.values.forEach { it.seekTo(0) }
         mode = if (map[startMode].isNullOrBlank()) PlayerMode.ORIGINAL else startMode
     }
 
-    fun availableModes(): Set<PlayerMode> =
-        players.filter { it.mediaItemCount > 0 }.keys
+    fun availableModes(): Set<PlayerMode> = availableModesInternal
 
     fun activePlayer(): ExoPlayer = players[mode]!!
 
@@ -124,7 +132,7 @@ class SafaPlayer(context: Context) {
      */
     fun switchMode(newMode: PlayerMode) {
         if (newMode == mode) return
-        if (players[newMode]?.mediaItemCount == 0) return
+        if (!availableModesInternal.contains(newMode)) return
         val pos = currentPosition()
         val wasPlaying = isPlaying()
         val rate = activePlayer().playbackParameters.speed

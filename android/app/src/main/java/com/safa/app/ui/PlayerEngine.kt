@@ -340,13 +340,13 @@ class PlayerEngine(private val appContext: Context) {
         bassBoost?.let { fx ->
             try {
                 fx.enabled = eq.enabled && eq.bass > 0
-                fx.strength = eq.bass.coerceIn(0, 1000).toShort()
+                fx.setStrength(eq.bass.coerceIn(0, 1000).toShort())
             } catch (_: Exception) { }
         }
         virtualizer?.let { fx ->
             try {
                 fx.enabled = eq.enabled && eq.virtualizer > 0
-                fx.strength = eq.virtualizer.coerceIn(0, 1000).toShort()
+                fx.setStrength(eq.virtualizer.coerceIn(0, 1000).toShort())
             } catch (_: Exception) { }
         }
         loudnessEnhancer?.let { fx ->
@@ -379,7 +379,7 @@ class PlayerEngine(private val appContext: Context) {
                 Visualizer(sid).apply {
                     captureSize = Visualizer.getCaptureSizeRange()[1]
                     setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                        override fun onWaveformDataCapture(v: Visualizer, bytes: ByteArray, samplingRate: Int) {
+                        override fun onWaveFormDataCapture(v: Visualizer, bytes: ByteArray, samplingRate: Int) {
                             // نحتاج FFT فقط للفيجوالايزر
                         }
 
