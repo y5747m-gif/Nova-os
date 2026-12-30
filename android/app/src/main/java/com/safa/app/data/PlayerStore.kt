@@ -234,7 +234,7 @@ object PlayerStore {
     // وشفافية البطاقات والأشرطة — نفس مفاتيح موقع الويب (theme.js).
     // ----------------------------------------------------------------------
     fun loadThemeId(context: Context): String =
-        prefs(context).getString("theme_id", "midnight") ?: "midnight"
+        prefs(context).getString("theme_id", "violet") ?: "violet"
 
     fun saveThemeId(context: Context, themeId: String) {
         prefs(context).edit().putString("theme_id", themeId).apply()

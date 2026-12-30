@@ -60,6 +60,10 @@ data class WallpaperPreset(val name: String, val colors: List<Color>)
 
 val WallpaperPresets = listOf(
     WallpaperPreset(
+        "بنفسجي ملكي",
+        listOf(Color(0xFF4C1D95), Color(0xFF2E1065), Color(0xFF0E0819))
+    ),
+    WallpaperPreset(
         "أزرق عميق",
         listOf(Color(0xFF16283F), Color(0xFF0D1622), Color(0xFF0B0E13))
     ),
@@ -170,9 +174,18 @@ private fun ThemeGradient() {
     Box(
         Modifier.fillMaxSize().background(
             Brush.radialGradient(
-                colors = listOf(scheme.primary.copy(alpha = 0.07f), Color.Transparent),
+                colors = listOf(scheme.primary.copy(alpha = 0.10f), Color.Transparent),
                 center = Offset(600f, 140f),
                 radius = 750f
+            )
+        )
+    )
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = listOf(scheme.tertiary.copy(alpha = 0.06f), Color.Transparent),
+                center = Offset(60f, 1300f),
+                radius = 700f
             )
         )
     )
@@ -239,7 +252,7 @@ fun WallpaperPickerContent(vm: PlayerViewModel) {
                         Modifier.size(56.dp).clip(CircleShape)
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(theme.background, theme.primary),
+                                    colors = listOf(theme.primary, theme.accent3),
                                     start = Offset(0f, 0f),
                                     end = Offset(140f, 140f)
                                 )
@@ -462,7 +475,7 @@ private fun AppearanceSlider(
 }
 
 /** فك ترميز صورة مصغّرة الحجم من ملف (تصغير ذكي لتوفير الذاكرة). */
-private fun decodeSampled(file: File, reqSize: Int): android.graphics.Bitmap? {
+internal fun decodeSampled(file: File, reqSize: Int): android.graphics.Bitmap? {
     if (!file.exists()) return null
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

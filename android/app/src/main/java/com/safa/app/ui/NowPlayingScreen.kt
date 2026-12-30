@@ -212,16 +212,30 @@ fun NowPlayingScreen(
         ) {
             // الشريط العلوي
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onGoLibrary) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع للمكتبة", tint = MaterialTheme.colorScheme.tertiary)
+                Box(
+                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * 0.8f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape)
+                        .clickable { onGoLibrary() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع للمكتبة", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
                 }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     "يُشغَّل الآن", fontSize = 17.sp, fontWeight = FontWeight.Black,
                     color = Color.White, modifier = Modifier.weight(1f), textAlign = TextAlign.Center
                 )
+                Spacer(Modifier.width(8.dp))
                 Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "خيارات", tint = Color.White)
+                    Box(
+                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * 0.8f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape)
+                            .clickable { menuOpen = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "خيارات", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -329,7 +343,7 @@ fun NowPlayingScreen(
                 onValueChange = { ratio -> engine.seekTo((ratio * duration).toLong()) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.tertiary,
+                    thumbColor = Color.White,
                     activeTrackColor = MaterialTheme.colorScheme.primary,
                     inactiveTrackColor = Color.White.copy(alpha = 0.2f)
                 )
@@ -367,15 +381,15 @@ fun NowPlayingScreen(
                     Icon(Icons.Filled.SkipPrevious, contentDescription = "السابقة", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
                 Box(
-                    Modifier.size(74.dp).shadow(12.dp, CircleShape).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                    Modifier.size(74.dp).shadow(16.dp, CircleShape).clip(CircleShape)
+                        .background(accentBrush())
                         .clickable { engine.togglePlayPause() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
-                        tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(42.dp)
+                        tint = Color.White, modifier = Modifier.size(42.dp)
                     )
                 }
                 IconButton(onClick = { engine.next() }) {
@@ -632,7 +646,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
             Box(
                 Modifier.fillMaxSize().background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF14305F), Color(0xFF0A1730), Color(0xFF040914))
+                        listOf(Color(0xFF4C1D95), Color(0xFF2E1065), Color(0xFF150C26))
                     )
                 ),
                 contentAlignment = Alignment.Center
@@ -700,6 +714,7 @@ private fun VisualizerBars(engine: PlayerEngine, playing: Boolean) {
             heights = heights.mapIndexed { i, old -> old + (targets[i] - old) * 0.4f }
         }
     }
+    val barBrush = accentVerticalBrush()
     Row(
         Modifier.fillMaxWidth().height(52.dp),
         horizontalArrangement = Arrangement.Center,
@@ -710,7 +725,7 @@ private fun VisualizerBars(engine: PlayerEngine, playing: Boolean) {
             Box(
                 Modifier.width(5.dp).height(((h.coerceIn(0.08f, 1f)) * 46).dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (gold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f))
+                    .background(if (gold) barBrush else barBrush.copy(alpha = 0.55f))
             )
             Spacer(Modifier.width(4.dp))
         }

@@ -400,6 +400,18 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** مسح كل سجل الفصل المحفوظ على الجهاز. */
+    fun clearHistory() {
+        HistoryStore.clear(app)
+        _state.update {
+            it.copy(
+                history = emptyList(),
+                result = null,
+                phase = if (it.phase == JobPhase.DONE) JobPhase.IDLE else it.phase
+            )
+        }
+    }
+
     fun dismissError() = _state.update { it.copy(errorMessage = null, phase = if (it.phase == JobPhase.ERROR) JobPhase.IDLE else it.phase) }
 
     // ----------------------------------------------------------------------

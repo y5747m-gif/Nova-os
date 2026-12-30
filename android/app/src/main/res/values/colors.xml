@@ -1,7 +1,7 @@
 <resources>
-    <!-- هوية v2 (BRAND.md): حبر داكن + نحاسي هادئ -->
-    <color name="safa_abyss_950">#0B0E13</color>
-    <color name="safa_abyss_900">#10151B</color>
-    <color name="safa_gold_500">#C8A35F</color>
-    <color name="safa_gold_300">#E0C591</color>
+    <!-- هوية v3 جلاكسي بنفسجي (المرجع): خلفيات عميقة + بنفسجي->وردي -->
+    <color name="safa_abyss_950">#0E0819</color>
+    <color name="safa_abyss_900">#150C26</color>
+    <color name="safa_gold_500">#A855F7</color>
+    <color name="safa_gold_300">#D8B4FE</color>
 </resources>

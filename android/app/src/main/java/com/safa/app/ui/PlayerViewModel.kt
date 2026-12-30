@@ -43,7 +43,7 @@ data class PlayerUiState(
     val eq: EqState = EqState(),
     val wallpaperMode: String = "theme",
     /** الثيم الحالي من الثيمات الستة (نفس IDs الموقع) */
-    val themeId: String = "midnight",
+    val themeId: String = "violet",
     /** تعتيم صورة الخلفية 0..0.92 */
     val wallpaperDim: Float = 0.62f,
     /** تمويه صورة الخلفية بالدي‌بي 0..24 */

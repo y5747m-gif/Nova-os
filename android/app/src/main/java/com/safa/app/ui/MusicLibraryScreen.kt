@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -100,6 +101,12 @@ fun MusicLibraryScreen(
 
     var showWallpaper by remember { mutableStateOf(false) }
 
+    // أغنية اليوم: أكثر أغنية اتسمعت (أو أول أغنية) لأول مرة في الواجهة
+    val heroTrack = remember(state.tracks) {
+        state.tracks.maxByOrNull { state.playCounts[it.id] ?: 0 }?.takeIf { (state.playCounts[it.id] ?: 0) > 0 }
+            ?: state.tracks.firstOrNull { it.id != engineState.currentTrackId }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,11 +122,12 @@ fun MusicLibraryScreen(
                     color = Color.White.copy(alpha = 0.6f)
                 )
             }
-            IconButton(onClick = { showWallpaper = true }) {
-                Icon(Icons.Filled.Image, contentDescription = "خلفية المشغّل", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(28.dp))
+            GlassIconButton(onClick = { showWallpaper = true }) {
+                Icon(Icons.Filled.Image, contentDescription = "خلفية المشغّل", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
             }
-            IconButton(onClick = { vm.scanTracks() }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "إعادة فحص", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(8.dp))
+            GlassIconButton(onClick = { vm.scanTracks() }) {
+                Icon(Icons.Filled.Refresh, contentDescription = "إعادة فحص", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -161,6 +169,21 @@ fun MusicLibraryScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
+
+        // بطاقة «أغنية اليوم» البطولية (فوق المجموعات السريعة)
+        if (heroTrack != null && !state.loading) {
+            val ht = heroTrack
+            HeroSongCard(
+                track = ht,
+                plays = state.playCounts[ht.id] ?: 0,
+                onPlay = {
+                    vm.playTrack(ht, state.tracks)
+                    onGoNowPlaying()
+                },
+                onOpenSafa = { onOpenSafa(ht) }
+            )
+            Spacer(Modifier.height(12.dp))
+        }
 
         // المجموعات السريعة
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -267,20 +290,39 @@ private fun QuickCollectionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     Box(
         modifier.height(76.dp).clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.85f)))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(12.dp)
     ) {
         Column {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.size(26.dp).clip(RoundedCornerShape(9.dp))
+                    .background(accentBrush()),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+            }
+            Spacer(Modifier.height(5.dp))
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
             Text(subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
         }
     }
+}
+
+/** زر دائري زجاجي (أيقونة في إطار) مثل المرجع. */
+@Composable
+private fun GlassIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * 0.8f))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 @Composable
@@ -310,8 +352,8 @@ private fun TrackRow(
     Card(
         modifier = Modifier.fillMaxWidth()
             .border(
-                width = if (isCurrent) 2.dp else 0.dp,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else Color.Transparent,
+                width = if (isCurrent) 1.5.dp else 1.dp,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(18.dp)
             )
             .clickable { onPlay() },

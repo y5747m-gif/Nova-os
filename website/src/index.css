@@ -60,7 +60,8 @@ body {
   z-index: -1;
   overflow: hidden;
   background:
-    radial-gradient(1100px 620px at 50% -12%, rgb(var(--raised-rgb) / 0.55), transparent 62%),
+    radial-gradient(900px 520px at 18% -10%, rgb(var(--accent-rgb) / 0.22), transparent 60%),
+    radial-gradient(800px 520px at 92% 108%, rgb(var(--accent2-rgb) / 0.14), transparent 62%),
     linear-gradient(180deg, rgb(var(--deep-rgb)) 0%, rgb(var(--bg-rgb)) 58%, rgb(var(--bg-rgb)) 100%);
 }
 .app-bg img {
@@ -81,20 +82,20 @@ body {
   color: rgb(var(--accent-rgb));
 }
 
-/* Accent gradient text (headings) — flat, no glow */
+/* Accent gradient text (headings) */
 .text-gold-gradient {
-  background: linear-gradient(120deg, rgb(var(--accent-soft-rgb)) 0%, rgb(var(--accent-rgb)) 48%, rgb(var(--accent-deep-rgb)) 100%);
+  background: linear-gradient(120deg, rgb(var(--accent-soft-rgb)) 0%, rgb(var(--accent-rgb)) 52%, rgb(var(--accent2-rgb)) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* Primary button — flat accent, 1px darker edge, no neon glow */
+/* Primary button — violet->pink accent gradient, soft edge */
 .btn-gold {
-  background: rgb(var(--accent-rgb));
+  background: linear-gradient(90deg, rgb(var(--accent-deep-rgb)) 0%, rgb(var(--accent-rgb)) 55%, rgb(var(--accent2-rgb)) 100%);
   color: var(--on-accent);
-  border: 1px solid rgb(var(--accent-deep-rgb));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgb(var(--accent2-rgb) / 0.45);
+  box-shadow: 0 6px 22px rgb(var(--accent-rgb) / 0.30);
   transition: transform 0.15s ease, filter 0.15s ease, background-color 0.15s ease;
 }
 .btn-gold:hover {
@@ -110,11 +111,11 @@ body {
   filter: grayscale(0.35);
 }
 
-/* Card — surface colour at the user's chosen transparency, hairline border */
+/* Card — surface colour at the user's chosen transparency, glowing accent border */
 .card {
   background-color: rgb(var(--surface-rgb) / var(--surface-alpha));
-  border: 1px solid rgb(var(--line-rgb) / 0.09);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgb(var(--accent-rgb) / 0.30);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35), 0 0 0 1px rgb(var(--bg-rgb) / 0.35) inset;
   backdrop-filter: blur(6px);
 }
 
@@ -126,7 +127,7 @@ input[type='range'].safa-range {
   border-radius: 9999px;
   background: linear-gradient(
     to left,
-    rgb(var(--accent-rgb)) 0%,
+    rgb(var(--accent2-rgb)) 0%,
     rgb(var(--accent-rgb)) var(--fill, 0%),
     rgba(255, 255, 255, 0.14) var(--fill, 0%),
     rgba(255, 255, 255, 0.14) 100%
@@ -153,14 +154,14 @@ input[type='range'].safa-range::-moz-range-thumb {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
-/* Waveform bars — flat accent / secondary, no glow */
+/* Waveform bars — accent gradient, secondary softer */
 .wave-bar {
   transform-origin: center;
   border-radius: 9999px;
-  background: rgb(var(--accent2-rgb));
+  background: rgb(var(--accent-rgb) / 0.55);
 }
 .wave-bar.gold {
-  background: rgb(var(--accent-rgb));
+  background: linear-gradient(180deg, rgb(var(--accent2-rgb)), rgb(var(--accent-rgb)));
 }
 
 /* Progress shimmer */

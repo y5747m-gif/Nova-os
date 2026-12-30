@@ -126,6 +126,8 @@ import com.safa.app.ui.SafaPlayer
 import com.safa.app.ui.SafaTheme
 import com.safa.app.ui.CollectionScreen
 import com.safa.app.ui.MusicLibraryScreen
+import com.safa.app.ui.MiniPlayerBar
+import com.safa.app.ui.SettingsScreen
 import com.safa.app.ui.NowPlayingScreen
 import com.safa.app.ui.PlayerViewModel
 import com.safa.app.ui.PlaylistDetailScreen
@@ -140,7 +142,7 @@ import java.io.File
 /** مسارات التنقل داخل التطبيق. */
 private enum class Route {
     LIBRARY, NOW_PLAYING, PLAYLISTS, PLAYLIST_DETAIL, COLLECTION,
-    DETAIL, PROCESSING, PLAYER, HISTORY
+    DETAIL, PROCESSING, PLAYER, HISTORY, SETTINGS
 }
 
 class MainActivity : ComponentActivity() {
@@ -192,6 +194,7 @@ private fun SafaRoot(sharedUri: Uri?) {
     val playerVm: PlayerViewModel = viewModel()
     // المظهر الحالي (ثيم + خلفية + شفافية) — بيقود الثيم وطبقة الخلفية تحت
     val playerUi by playerVm.uiState.collectAsState()
+    val playerEngineState by playerVm.playerState.collectAsState()
 
     var route by remember { mutableStateOf(Route.LIBRARY) }
     var bottomTab by remember { mutableStateOf(Route.LIBRARY) }
@@ -296,7 +299,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                     IconButton(onClick = { showAppearance = true }) {
                         Icon(Icons.Filled.Palette, contentDescription = "المظهر والخلفية", tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    IconButton(onClick = { showSettings = true }) {
+                    IconButton(onClick = { route = Route.SETTINGS }) {
                         Icon(Icons.Filled.Settings, contentDescription = "الإعدادات", tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 },
@@ -304,6 +307,22 @@ private fun SafaRoot(sharedUri: Uri?) {
             )
         },
         bottomBar = {
+            Column {
+            // المشغّل المصغّر: يظهر فوق شريط التنقل لما فيه أغنية محمّلة
+            val currentTrack = playerUi.tracks.firstOrNull { it.id == playerEngineState.currentTrackId }
+            if (currentTrack != null && route != Route.NOW_PLAYING) {
+                MiniPlayerBar(
+                    playerVm = playerVm,
+                    track = currentTrack,
+                    isPlaying = playerEngineState.isPlaying,
+                    positionMs = playerEngineState.positionMs,
+                    durationMs = playerEngineState.durationMs,
+                    onOpen = {
+                        bottomTab = Route.NOW_PLAYING
+                        route = Route.NOW_PLAYING
+                    }
+                )
+            }
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = LocalSurfaceAlpha.current)) {
                 NavigationBarItem(
                     selected = route == Route.LIBRARY,
@@ -351,6 +370,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                     )
                 )
             }
+            }
         },
         containerColor = Color.Transparent
     ) { padding ->
@@ -375,6 +395,11 @@ private fun SafaRoot(sharedUri: Uri?) {
                         route = Route.COLLECTION
                     },
                     onGoNowPlaying = { route = Route.NOW_PLAYING }
+                )
+                Route.SETTINGS -> SettingsScreen(
+                    playerVm = playerVm,
+                    safaVm = vm,
+                    onBack = { route = bottomTab }
                 )
                 Route.NOW_PLAYING -> NowPlayingScreen(
                     vm = playerVm,
@@ -673,11 +698,11 @@ private fun ModeCard(
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(26.dp).clip(CircleShape)
-                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(if (selected) accentBrush() else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
                     .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -820,11 +845,11 @@ private fun StepRow(label: String, done: Boolean, active: Boolean) {
     ) {
         Box(
             Modifier.size(28.dp).clip(CircleShape)
-                .background(if (done) MaterialTheme.colorScheme.primary else Color.Transparent)
+                .background(if (done) accentBrush() else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
                 .border(2.dp, if (done || active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.3f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (done) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+            if (done) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(10.dp))
         Text(
@@ -840,11 +865,12 @@ private fun WaveBars(playing: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
     ) {
+        val barBrush = accentVerticalBrush()
         heights.forEachIndexed { i, h ->
             val gold = i % 3 == 0
             Box(
                 Modifier.width(5.dp).height((h * 64).dp).clip(RoundedCornerShape(50))
-                    .background(if (gold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f))
+                    .background(if (gold) barBrush else barBrush.copy(alpha = 0.5f))
             )
         }
     }
