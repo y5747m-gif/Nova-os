@@ -94,7 +94,7 @@ private fun DrawScope.drawGlyph(kind: SafaIconKind, brush: Brush) {
         val p = Path()
         points.forEachIndexed { i, (x, y) -> if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
         if (close) p.close()
-        drawPath(p, brush, style = Stroke(w, StrokeCap.Round, StrokeJoin.Round))
+        drawPath(p, brush, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
     fun roundedRect(l: Float, t: Float, w: Float, h: Float, r: Float) {
         drawRoundRect(brush, Offset(l, t), Size(w, h), CornerRadius(r, r))
@@ -289,7 +289,7 @@ private fun DrawScope.drawGlyph(kind: SafaIconKind, brush: Brush) {
             }
         }
         SafaIconKind.Album -> {
-            drawCircle(brush, 8.4f, Offset(12f, 12f), style = Stroke(1.7f, StrokeCap.Round))
+            drawCircle(brush, 8.4f, Offset(12f, 12f), style = Stroke(width = 1.7f, cap = StrokeCap.Round))
             drawCircle(brush, 3.4f, Offset(12f, 12f), style = stroke)
             drawCircle(brush, 1.25f, Offset(12f, 12f))
         }
@@ -355,11 +355,11 @@ private fun DrawScope.drawGlyph(kind: SafaIconKind, brush: Brush) {
             line(12f, 12f, 12f, 7.6f, 2f)
             line(12f, 12f, 15.4f, 14f, 2f)
             // رأس سهم دوّار خفيف أعلى اليسار
-            drawArc(brush, 150f, 62f, false, Offset(2.8f, 2.8f), Size(18.4f, 18.4f), style = Stroke(1.7f, StrokeCap.Round))
+            drawArc(brush, 150f, 62f, false, Offset(2.8f, 2.8f), Size(18.4f, 18.4f), style = Stroke(width = 1.7f, cap = StrokeCap.Round))
             polyline(listOf(3.4f to 9.8f, 5.1f to 7f, 7.9f to 9.2f), 1.7f)
         }
         SafaIconKind.Headphones -> {
-            drawArc(brush, 180f, 180f, false, Offset(4.6f, 4.4f), Size(14.8f, 15f), style = Stroke(2.1f, StrokeCap.Round))
+            drawArc(brush, 180f, 180f, false, Offset(4.6f, 4.4f), Size(14.8f, 15f), style = Stroke(width = 2.1f, cap = StrokeCap.Round))
             roundedRect(4f, 12.4f, 3.6f, 6.2f, 1.6f)
             roundedRect(16.4f, 12.4f, 3.6f, 6.2f, 1.6f)
         }
