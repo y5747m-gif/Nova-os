@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Logo from './components/Logo';
 import AppearancePanel from './components/AppearancePanel';
-import { AlertIcon, CheckIcon, InfoIcon, MusicNoteIcon } from './components/Icons';
+import { AlertIcon, CheckIcon, DownloadIcon, InfoIcon, MusicNoteIcon } from './components/Icons';
 import { loadAppearance, saveAppearance, applyAppearance } from './theme';
 import UploadBox from './components/UploadBox';
 import Processing from './components/Processing';
@@ -334,10 +334,13 @@ export default function App() {
           <div className="flex items-center gap-2">
             <AppearancePanel appearance={appearance} onChange={onAppearanceChange} />
             <a
-              href="#upload"
-              className="btn-gold rounded-xl px-4 py-2.5 font-black text-sm sm:hidden"
+              href="/SoundASO.apk"
+              download
+              className="btn-gold rounded-xl px-3.5 py-2.5 font-black text-sm flex items-center gap-2"
+              aria-label="حمّل تطبيق صَفا للأندرويد (APK مباشر)"
             >
-              ابدأ
+              <DownloadIcon className="w-4 h-4" />
+              <span className="hidden sm:inline">حمّل التطبيق</span>
             </a>
           </div>
         </div>
@@ -375,6 +378,19 @@ export default function App() {
           <p className="mt-4 text-sm font-bold text-sea-300">
             ملفاتك بتتمسح من السيرفر بعد ساعة · من غير حساب · الفصل الحقيقي بياخد دقايق (وبنوريك التقدم)
           </p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
+            <a
+              href="/SoundASO.apk"
+              download
+              className="btn-gold rounded-2xl px-7 py-3.5 font-black text-base flex items-center gap-2.5"
+            >
+              <DownloadIcon className="w-5 h-5" />
+              حمّل تطبيق الأندرويد
+            </a>
+            <span className="text-sm font-bold text-white/50">
+              ملف APK مباشر من الموقع — من غير حساب ومن غير GitHub
+            </span>
+          </div>
         </section>
 
         {/* Upload / processing / result */}

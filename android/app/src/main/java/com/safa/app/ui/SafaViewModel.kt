@@ -4,10 +4,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.safa.app.api.ProgressFileRequestBody
-import com.safa.app.api.SafaApiClient
-import com.safa.app.api.ServerConfig
-import com.safa.app.api.copyUriToTempFile
 import com.safa.app.data.DeviceSong
 import com.safa.app.data.DownloadStore
 import com.safa.app.data.FileMeta
@@ -27,10 +23,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
 
@@ -43,18 +35,10 @@ data class SafaUiState(
     val searchQuery: String = "",
     val selected: SelectedSong? = null,
     val phase: JobPhase = JobPhase.IDLE,
-    val uploadPercent: Int = 0,
-    val serverProgress: Int = 0,
-    val stageLabel: String = "",
-    val queuePosition: Int = 0,
     val errorMessage: String? = null,
     val result: HistoryEntry? = null,
     val history: List<HistoryEntry> = emptyList(),
-    val liteMode: Boolean = false,
     val liteProgressText: String? = null,
-    val isPro: Boolean = false,
-    val freeRemaining: Int? = null,
-    val stems4: Boolean = false,
     val savedToMusic: Boolean = false
 )
 
@@ -74,13 +58,9 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<SafaUiState> = _state.asStateFlow()
 
     private var workJob: Job? = null
-    private var apiInstance: com.safa.app.api.SafaApi? = null
-    private val api: com.safa.app.api.SafaApi
-        get() = apiInstance ?: SafaApiClient.create(app).also { apiInstance = it }
 
     init {
         _state.update { it.copy(history = HistoryStore.load(app)) }
-        refreshLimits()
     }
 
     // ----------------------------------------------------------------------
@@ -143,32 +123,8 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
         workJob?.cancel()
         _state.update {
             it.copy(selected = null, result = null, phase = JobPhase.IDLE,
-                errorMessage = null, serverProgress = 0, uploadPercent = 0, liteProgressText = null)
+                errorMessage = null, liteProgressText = null)
         }
-    }
-
-    fun setLiteMode(enabled: Boolean) = _state.update { it.copy(liteMode = enabled) }
-    fun setStems4(enabled: Boolean) = _state.update { it.copy(stems4 = enabled) }
-
-    // ----------------------------------------------------------------------
-    // الحد اليومي / برو
-    // ----------------------------------------------------------------------
-    fun refreshLimits() {
-        viewModelScope.launch {
-            try {
-                val lim = withContext(Dispatchers.IO) { api.limits() }
-                _state.update {
-                    it.copy(isPro = lim.isPro, freeRemaining = lim.remaining)
-                }
-            } catch (_: Exception) {
-                // السيرفر مش متاح دلوقتي — الواجهة تفضل شغالة بقيم افتراضية
-            }
-        }
-    }
-
-    fun reloadApi() {
-        apiInstance = SafaApiClient.create(app)
-        refreshLimits()
     }
 
     // ----------------------------------------------------------------------
@@ -178,7 +134,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
         val sel = _state.value.selected ?: return
         workJob?.cancel()
         workJob = viewModelScope.launch {
-            if (_state.value.liteMode) runLite(sel) else runServer(sel)
+            runLite(sel)
         }
     }
 
@@ -186,110 +142,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
         workJob?.cancel()
         workJob = null
         _state.update {
-            it.copy(phase = JobPhase.IDLE, uploadPercent = 0, serverProgress = 0,
-                liteProgressText = null)
-        }
-    }
-
-    private suspend fun runServer(sel: SelectedSong) {
-        _state.update {
-            it.copy(phase = JobPhase.UPLOADING, uploadPercent = 0, serverProgress = 0,
-                errorMessage = null, result = null, savedToMusic = false)
-        }
-        try {
-            // انسخ الملف لملف مؤقت (الـ Uri ممكن يكون من أي مصدر)
-            val tempFile = withContext(Dispatchers.IO) {
-                copyUriToTempFile(app, sel.uri, sel.title + ".audio")
-            }
-            val body = ProgressFileRequestBody(tempFile) { pct ->
-                _state.update { it.copy(uploadPercent = pct) }
-            }
-            val part = MultipartBody.Part.createFormData("file", tempFile.name, body)
-
-            val job = api.separate(
-                file = part,
-                stems = if (_state.value.stems4 && _state.value.isPro) 4 else 2,
-                wav = _state.value.isPro
-            )
-            val jobId = job.jobId
-            _state.update {
-                it.copy(phase = JobPhase.PROCESSING, stageLabel = "في الانتظار…")
-            }
-
-            // استطلاع الحالة حتى الانتهاء
-            var status = api.status(jobId)
-            while (currentCoroutineContext().isActive && status.status != "done" && status.status != "error") {
-                _state.update {
-                    it.copy(
-                        serverProgress = status.progress,
-                        stageLabel = status.stageLabel.ifBlank { "بنفصل الصوت عن الموسيقى…" },
-                        queuePosition = status.queuePosition
-                    )
-                }
-                delay(2000)
-                status = api.status(jobId)
-            }
-            if (status.status == "error") {
-                throw IllegalStateException(
-                    status.error ?: "السيرفر مشغول دلوقتي. حاول تاني بعد شوية."
-                )
-            }
-
-            val info = status.result
-                ?: throw IllegalStateException("الفصل خلص بس من غير نتيجة — حاول تاني.")
-            val vocalsUrl = SafaApiClient.absoluteUrl(app, info.vocals)
-                ?: throw IllegalStateException("مفيش رابط للصوت بس في النتيجة.")
-            val musicUrl = SafaApiClient.absoluteUrl(app, info.music)
-                ?: throw IllegalStateException("مفيش رابط للموسيقى بس في النتيجة.")
-
-            _state.update { it.copy(phase = JobPhase.DOWNLOADING, stageLabel = "بننزّل النتيجة لتليفونك…" ) }
-
-            val dir = HistoryStore.resultsDir(app)
-            val vocalsFile = downloadToFile(vocalsUrl, File(dir, "vocals_$jobId.mp3"))
-            val musicFile = downloadToFile(musicUrl, File(dir, "music_$jobId.mp3"))
-
-            val stemFiles = mutableMapOf<String, String>()
-            info.stems?.forEach { (name, url) ->
-                val abs = SafaApiClient.absoluteUrl(app, url) ?: return@forEach
-                val f = downloadToFile(abs, File(dir, "stem_${name}_$jobId.mp3"))
-                stemFiles[name] = f.absolutePath
-            }
-
-            // انسخ الأصلي محلياً كمان عشان المشغّلة تقدر تبدّل فورياً
-            val origLocal = try {
-                File(dir, "original_$jobId${extOf(sel.title)}").also {
-                    withContext(Dispatchers.IO) {
-                        app.contentResolver.openInputStream(sel.uri)?.use { input ->
-                            it.outputStream().use { out -> input.copyTo(out) }
-                        }
-                    }
-                }.takeIf { it.exists() && it.length() > 0 }?.absolutePath
-            } catch (_: Exception) { null }
-
-            val entry = HistoryEntry(
-                id = jobId,
-                title = sel.title,
-                durationSec = sel.durationSec,
-                createdAt = System.currentTimeMillis(),
-                engine = info.engine ?: "demucs",
-                originalPath = origLocal,
-                vocalsPath = vocalsFile.absolutePath,
-                musicPath = musicFile.absolutePath,
-                stems = stemFiles,
-                isLite = false
-            )
-            HistoryStore.add(app, entry)
-            _state.update {
-                it.copy(
-                    phase = JobPhase.DONE, result = entry,
-                    history = HistoryStore.load(app), serverProgress = 100
-                )
-            }
-            Notifications.notifyDone(app, sel.title)
-            refreshLimits()
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            _state.update { it.copy(phase = JobPhase.ERROR, errorMessage = friendlyError(e)) }
+            it.copy(phase = JobPhase.IDLE, liteProgressText = null)
         }
     }
 
@@ -302,8 +155,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
             val lite = LiteSeparator(app)
             if (!lite.modelAvailable()) {
                 throw LiteSeparator.LiteException(
-                    "نموذج الوضع الخفيف مش مضمّن في نسخة التطبيق دي. " +
-                    "استخدم «فصل بالسيرفر» للجودة الكاملة."
+                    "نموذج الفصل على الجهاز غير متاح في هذه النسخة."
                 )
             }
             val res = lite.separate(sel.uri, sel.durationSec)
@@ -329,7 +181,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     phase = JobPhase.DONE, result = entry, liteProgressText = null,
-                    serverProgress = 100, history = HistoryStore.load(app)
+                    history = HistoryStore.load(app)
                 )
             }
             Notifications.notifyDone(app, sel.title)
@@ -340,16 +192,6 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(phase = JobPhase.ERROR, errorMessage = msg, liteProgressText = null) }
         }
     }
-
-    private suspend fun downloadToFile(url: String, dest: File): File =
-        withContext(Dispatchers.IO) {
-            val body = api.download(url)
-            dest.parentFile?.mkdirs()
-            body.byteStream().use { input ->
-                dest.outputStream().use { out -> input.copyTo(out) }
-            }
-            dest
-        }
 
     // ----------------------------------------------------------------------
     // الحفظ في Music/Safa + إعادة فتح من السجل
@@ -416,21 +258,8 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
 
     // ----------------------------------------------------------------------
     private fun friendlyError(e: Throwable): String = when (e) {
-        is HttpException -> when (e.code()) {
-            400 -> "السيرفر رفض الملف ده. ممكن يكون مش صوت صالح أو تالف."
-            413 -> "الملف كبير أوي تعدى ٥٠ ميجا."
-            429 -> "خلصت أغاني النهاردة في الخطة المجانية. استنى لبكرة أو اشترك في برو."
-            404 -> "النتيجة انتهت صلاحيتها (بتتمسح بعد ساعة). أعد الفصل من جديد."
-            in 500..599 -> "السيرفر مشغول دلوقتي. حاول تاني بعد شوية."
-            else -> "حصلت مشكلة (${e.code()}). جرّب تاني."
-        }
-        is IOException -> "مفيش اتصال بالإنترنت. شيّك على النت وجرّب تاني."
+        is IOException -> "حصلت مشكلة في قراءة الملف أو كتابته على الجهاز. جرّب تاني."
         is IllegalStateException -> e.message ?: "حصلت مشكلة. جرّب تاني."
         else -> e.message ?: "حصلت مشكلة غير متوقعة. جرّب تاني."
-    }
-
-    private fun extOf(title: String): String {
-        val ext = title.substringAfterLast('.', "")
-        return if (ext.isNotBlank() && ext.length <= 5) ".$ext" else ".audio"
     }
 }

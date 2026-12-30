@@ -7,7 +7,10 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.media.audiofx.Visualizer
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -43,7 +46,9 @@ data class EngineState(
     val crossfadeSec: Int = 4,
     /** باقي مؤقّت النوم بالملي ثانية — وسالب يعني مطفي */
     val sleepRemainingMs: Long = -1L,
-    val trackChangedAt: Long = 0L
+    val trackChangedAt: Long = 0L,
+    /** آخر خطأ تشغيل (للعرض على المستخدم بدل الصمت) */
+    val errorMessage: String? = null
 )
 
 /** حامل المحرك على مستوى التطبيق — عشان الإشعار يقدر يوصله في أي وقت. */
@@ -51,10 +56,12 @@ object PlayerHolder {
     @Volatile
     var engine: PlayerEngine? = null
 
-    fun init(context: Context) {
-        if (engine == null) {
-            engine = PlayerEngine(context.applicationContext)
-        }
+    fun init(context: Context): PlayerEngine {
+        val existing = engine
+        if (existing != null) return existing
+        val created = PlayerEngine(context.applicationContext)
+        engine = created
+        return created
     }
 }
 
@@ -71,7 +78,16 @@ object PlayerHolder {
  */
 class PlayerEngine(private val appContext: Context) {
 
-    val player: ExoPlayer = ExoPlayer.Builder(appContext).build()
+    val player: ExoPlayer = ExoPlayer.Builder(appContext)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            true
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .build()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager =
@@ -98,6 +114,7 @@ class PlayerEngine(private val appContext: Context) {
 
     // تلاشي ومؤقّت
     private var sleepDeadlineMs: Long = -1L
+    private var errorRetryCount = 0
     private var wasFaded: Boolean = false
 
     init {
@@ -118,18 +135,43 @@ class PlayerEngine(private val appContext: Context) {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
+                    errorRetryCount = 0
                     ensureEffects()
                     applyEq(lastEq)
                 }
                 pushState()
             }
 
+            override fun onPlayerError(error: PlaybackException) {
+                // بدل الصمت: محاولة استرداد واحدة ثم إظهار السبب للمستخدم
+                val retryable = error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+                if (retryable && errorRetryCount < 1 && player.currentMediaItem != null) {
+                    errorRetryCount++
+                    try {
+                        val idx = player.currentMediaItemIndex
+                        val pos = player.currentPosition
+                        player.seekTo(idx, pos)
+                        player.prepare()
+                        player.play()
+                        return
+                    } catch (_: Exception) { /* نكمل لعرض الخطأ تحت */ }
+                }
+                _state.update {
+                    it.copy(errorMessage = "مقدرناش نشغّل الأغنية دي (${error.errorCodeName}). جرّب أغنية تانية، ولو المشكلة مستمرة أعد فتح التطبيق.")
+                }
+                pushState()
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                errorRetryCount = 0
                 _state.update {
                     it.copy(
                         currentTrackId = currentTrackIdFromPlayer(),
                         currentIndex = player.currentMediaItemIndex,
-                        trackChangedAt = System.currentTimeMillis()
+                        trackChangedAt = System.currentTimeMillis(),
+                        errorMessage = null
                     )
                 }
                 syncNotifier()
@@ -158,7 +200,9 @@ class PlayerEngine(private val appContext: Context) {
             return
         }
         val startIndex = playOrder.indexOfFirst { it.id == startTrack?.id }.coerceAtLeast(0)
+        errorRetryCount = 0
         player.setMediaItems(playOrder.map { it.toMediaItem() }, startIndex, 0L)
+        player.prepare()
         player.playWhenReady = autoplay
         if (autoplay) player.play()
         player.volume = 1f
@@ -170,7 +214,8 @@ class PlayerEngine(private val appContext: Context) {
                 currentTrackId = startTrack?.id ?: -1L,
                 currentIndex = startIndex,
                 shuffle = shuffleOn,
-                trackChangedAt = System.currentTimeMillis()
+                trackChangedAt = System.currentTimeMillis(),
+                errorMessage = null
             )
         }
         syncNotifier()
@@ -208,6 +253,12 @@ class PlayerEngine(private val appContext: Context) {
     }
 
     fun play() {
+        if (player.playbackState == Player.STATE_IDLE && player.currentMediaItem != null) {
+            try { player.prepare() } catch (_: Exception) { }
+        }
+        if (_state.value.errorMessage != null) {
+            _state.update { it.copy(errorMessage = null) }
+        }
         player.play()
         pushState()
         syncNotifier()
@@ -221,6 +272,7 @@ class PlayerEngine(private val appContext: Context) {
 
     fun next() {
         if (playOrder.isEmpty()) return
+        _state.update { it.copy(errorMessage = null) }
         player.seekToNextMediaItem()
         player.volume = 1f
         wasFaded = false
@@ -228,6 +280,7 @@ class PlayerEngine(private val appContext: Context) {
 
     fun previous() {
         if (playOrder.isEmpty()) return
+        _state.update { it.copy(errorMessage = null) }
         if (player.currentPosition > 3_000L) {
             player.seekTo(0L)
         } else {

@@ -15,7 +15,7 @@ data class Playlist(
 
 /** حالة وحدة تحكم الصوت (EQ + المؤثرات) المحفوظة. */
 data class EqState(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     /** 5 نطاقات بالميلي‌بيْل (mB): 60Hz · 250 · 1k · 4k · 16k */
     val gains: List<Float> = listOf(0f, 0f, 0f, 0f, 0f),
     /** تعزيز البيز 0..1000 */
@@ -204,7 +204,7 @@ object PlayerStore {
                 for (i in 0 until a.length()) gains += a.optDouble(i).toFloat()
             }
             EqState(
-                enabled = o.optBoolean("enabled", true),
+                enabled = o.optBoolean("enabled", false),
                 gains = if (gains.size == 5) gains else listOf(0f, 0f, 0f, 0f, 0f),
                 bass = o.optInt("bass"),
                 virtualizer = o.optInt("virtualizer"),

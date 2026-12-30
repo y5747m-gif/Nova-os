@@ -65,7 +65,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application
 
     private val engineRef: PlayerEngine by lazy {
-        PlayerHolder.engine ?: throw IllegalStateException("PlayerEngine غير مهيأ")
+        PlayerHolder.init(app)
     }
     val engine: PlayerEngine get() = engineRef
 
@@ -127,10 +127,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 MusicLibrary.saveCache(app, scanned)
             }
             withContext(Dispatchers.Main) {
-                byId = scanned.associateBy { it.id }
+                // لو المسح رجّع فاضي (خطأ مؤقت) وما عندنا كاش، ما نمسحش اللي عندنا
+                val finalTracks = if (scanned.isEmpty() && _uiState.value.tracks.isNotEmpty()) {
+                    _uiState.value.tracks
+                } else scanned
+                byId = finalTracks.associateBy { it.id }
                 _uiState.update {
                     it.copy(
-                        tracks = scanned,
+                        tracks = finalTracks,
                         loading = false,
                         recents = PlayerStore.loadRecents(app),
                         playCounts = PlayerStore.playCounts(app)

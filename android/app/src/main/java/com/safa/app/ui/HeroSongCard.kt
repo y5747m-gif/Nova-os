@@ -125,7 +125,7 @@ fun HeroSongCard(
                         .clickable { pressed = !pressed; onPlay() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(28.dp))
+                    SafaGlyph(SafaIconKind.Play, Modifier.size(28.dp), tint = Color.White)
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
