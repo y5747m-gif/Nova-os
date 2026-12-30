@@ -76,7 +76,7 @@ fun EqualizerContent(vm: PlayerViewModel) {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+            SafaGlyph(SafaIconKind.Eq, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.width(8.dp))
             Text(
                 "وحدة تحكم الصوت", fontSize = 20.sp, fontWeight = FontWeight.Black,

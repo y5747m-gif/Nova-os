@@ -98,6 +98,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -111,7 +112,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.safa.app.api.ServerConfig
 import com.safa.app.data.DeviceSong
 import com.safa.app.data.HistoryEntry
 import com.safa.app.data.SongRepository
@@ -130,6 +130,8 @@ import com.safa.app.ui.CollectionScreen
 import com.safa.app.ui.MusicLibraryScreen
 import com.safa.app.ui.MiniPlayerBar
 import com.safa.app.ui.SettingsScreen
+import com.safa.app.ui.SafaGlyph
+import com.safa.app.ui.SafaIconKind
 import com.safa.app.ui.NowPlayingScreen
 import com.safa.app.ui.PlayerViewModel
 import com.safa.app.ui.PlaylistDetailScreen
@@ -202,7 +204,6 @@ private fun SafaRoot(sharedUri: Uri?) {
     var bottomTab by remember { mutableStateOf(Route.LIBRARY) }
     var collectionKind by remember { mutableStateOf("favorites") }
     var playlistDetailId by remember { mutableStateOf("") }
-    var showSettings by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(SongRepository.hasAudioPermission(context)) }
 
@@ -299,10 +300,10 @@ private fun SafaRoot(sharedUri: Uri?) {
                 },
                 actions = {
                     IconButton(onClick = { showAppearance = true }) {
-                        Icon(Icons.Filled.Palette, contentDescription = "المظهر والخلفية", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        SafaGlyph(SafaIconKind.Image, Modifier.size(22.dp), brush = accentVerticalBrush())
                     }
                     IconButton(onClick = { route = Route.SETTINGS }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "الإعدادات", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        SafaGlyph(SafaIconKind.Sliders, Modifier.size(22.dp), brush = accentVerticalBrush())
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = LocalSurfaceAlpha.current))
@@ -329,7 +330,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                 NavigationBarItem(
                     selected = route == Route.LIBRARY,
                     onClick = { bottomTab = Route.LIBRARY; route = Route.LIBRARY },
-                    icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = null) },
+                    icon = { SafaGlyph(SafaIconKind.MusicNote, Modifier.size(23.dp), brush = if (route == Route.LIBRARY) accentVerticalBrush() else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.6f)))) },
                     label = { Text("الأغاني", fontWeight = FontWeight.Bold) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.tertiary,
@@ -340,7 +341,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                 NavigationBarItem(
                     selected = route == Route.NOW_PLAYING,
                     onClick = { bottomTab = Route.NOW_PLAYING; route = Route.NOW_PLAYING },
-                    icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                    icon = { SafaGlyph(SafaIconKind.Play, Modifier.size(23.dp), brush = if (route == Route.NOW_PLAYING) accentVerticalBrush() else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.6f)))) },
                     label = { Text("المشغّل", fontWeight = FontWeight.Bold) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.tertiary,
@@ -351,7 +352,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                 NavigationBarItem(
                     selected = route == Route.PLAYLISTS || route == Route.PLAYLIST_DETAIL || route == Route.COLLECTION,
                     onClick = { bottomTab = Route.PLAYLISTS; route = Route.PLAYLISTS },
-                    icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
+                    icon = { SafaGlyph(SafaIconKind.Queue, Modifier.size(23.dp), brush = if (route == Route.PLAYLISTS || route == Route.PLAYLIST_DETAIL || route == Route.COLLECTION) accentVerticalBrush() else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.6f)))) },
                     label = { Text("القوائم", fontWeight = FontWeight.Bold) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.tertiary,
@@ -363,7 +364,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                     selected = route == Route.HISTORY || route == Route.DETAIL ||
                         route == Route.PROCESSING || route == Route.PLAYER,
                     onClick = { bottomTab = Route.HISTORY; route = Route.HISTORY },
-                    icon = { Icon(Icons.Filled.History, contentDescription = null) },
+                    icon = { SafaGlyph(SafaIconKind.Clock, Modifier.size(23.dp), brush = if (route == Route.HISTORY || route == Route.DETAIL || route == Route.PROCESSING || route == Route.PLAYER) accentVerticalBrush() else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.6f)))) },
                     label = { Text("صَفا", fontWeight = FontWeight.Bold) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.tertiary,
@@ -445,8 +446,6 @@ private fun SafaRoot(sharedUri: Uri?) {
                         DetailScreen(
                             state = state, selected = sel,
                             onBack = { route = Route.LIBRARY },
-                            onLiteMode = vm::setLiteMode,
-                            onStems4 = vm::setStems4,
                             onStart = startWork
                         )
                     }
@@ -485,17 +484,6 @@ private fun SafaRoot(sharedUri: Uri?) {
         }
     }
 
-    if (showSettings) {
-        SettingsDialog(
-            onDismiss = { showSettings = false },
-            onSave = { url, token ->
-                ServerConfig.save(context, url, token)
-                vm.reloadApi()
-                showSettings = false
-            }
-        )
-    }
-
     if (showAppearance) {
         ModalBottomSheet(
             onDismissRequest = { showAppearance = false },
@@ -519,8 +507,6 @@ private fun DetailScreen(
     state: com.safa.app.ui.SafaUiState,
     selected: SelectedSong,
     onBack: () -> Unit,
-    onLiteMode: (Boolean) -> Unit,
-    onStems4: (Boolean) -> Unit,
     onStart: () -> Unit
 ) {
     val context = LocalContext.current
@@ -528,15 +514,13 @@ private fun DetailScreen(
         value = withContext(Dispatchers.IO) { SongRepository.loadCoverArt(context, selected.uri) }
     }
     val liteEligible = selected.durationSec in 1..LiteSeparator.MAX_SECONDS
-    val tooLongForFree = !state.isPro && selected.durationSec > 300
-    val tooLongForPro = selected.durationSec > 600
 
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.tertiary)
+                SafaGlyph(SafaIconKind.Back, Modifier.size(22.dp), brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)))
             }
             Text("تجهيز الفصل", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
         }
@@ -558,7 +542,7 @@ private fun DetailScreen(
                         Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(36.dp))
+                        SafaGlyph(SafaIconKind.MusicNote, Modifier.size(36.dp), brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)))
                     }
                 }
                 Spacer(Modifier.width(14.dp))
@@ -582,18 +566,9 @@ private fun DetailScreen(
         }
         Spacer(Modifier.height(16.dp))
 
-        // وضع السيرفر (الافتراضي، جودة كاملة)
-        ModeCard(
-            selected = !state.liteMode,
-            title = "فصل بالسيرفر — جودة كاملة",
-            subtitle = "بنرفع الأغنية لـ Demucs على السيرفر ونرجع لك صوت نقي بلا موسيقى. بياخد دقايق — وبنوريك التقدم.",
-            onClick = { onLiteMode(false) }
-        )
-        Spacer(Modifier.height(10.dp))
-
         // الوضع الخفيف على الجهاز
         ModeCard(
-            selected = state.liteMode,
+            selected = true,
             enabled = liteEligible,
             title = "وضع خفيف — على تليفونك من غير نت",
             subtitle = if (liteEligible)
@@ -601,55 +576,13 @@ private fun DetailScreen(
             else
                 "الوضع الخفيف للمقاطع الأقل من دقيقة بس — الأغنية دي أطول من كده.",
             badge = "أوفلاين · جودة أقل",
-            onClick = { if (liteEligible) onLiteMode(true) }
+            onClick = { }
         )
-
-        if (!state.liteMode) {
-            Spacer(Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.8f))),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Row(
-                    Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "فصل ٤ مسارات (برو)",
-                            fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White
-                        )
-                        Text(
-                            if (state.isPro) "صوت · طبول · بيز · بقية الموسيقى — كل مسار لوحده."
-                            else "ميزة برو: صوت · طبول · بيز · بقية الموسيقى منفصلة.",
-                            fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = state.stems4 && state.isPro,
-                        onCheckedChange = { if (state.isPro) onStems4(it) },
-                        enabled = state.isPro
-                    )
-                }
-            }
-        }
-
-        if (state.freeRemaining != null && !state.isPro) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "فاضلك النهاردة ${state.freeRemaining} أغاني مجانية (لحد ٥ دقايق).",
-                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-            )
-        }
 
         Spacer(Modifier.weight(1f))
 
-        if (tooLongForPro) {
-            WarningBanner("الأغنية أطول من ١٠ دقايق — ده أقصى طول نقدر نعالجه.")
-        } else if (tooLongForFree && !state.liteMode) {
-            WarningBanner("الأغنية أطول من ٥ دقايق — حد الخطة المجانية. برو يمد لحد ١٠ دقايق.")
+        if (!liteEligible) {
+            WarningBanner("الفصل على الجهاز للمقاطع الأقل من دقيقة بس — الأغنية دي أطول من كده.")
         }
 
         state.errorMessage?.let { err ->
@@ -660,13 +593,13 @@ private fun DetailScreen(
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onStart,
-            enabled = !tooLongForPro && !(tooLongForFree && !state.liteMode) && !(state.liteMode && !liteEligible),
+            enabled = liteEligible,
             modifier = Modifier.fillMaxWidth().height(60.dp),
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
         ) {
             Text(
-                if (state.liteMode) "افصل على الجهاز (أوفلاين)" else "شيل الموسيقى من الأغنية",
+                "افصل على الجهاز (أوفلاين)",
                 fontSize = 19.sp, fontWeight = FontWeight.Black
             )
         }
@@ -704,7 +637,7 @@ private fun ModeCard(
                     .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                if (selected) SafaGlyph(SafaIconKind.Check, Modifier.size(16.dp), tint = Color.White)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -733,7 +666,7 @@ private fun WarningBanner(text: String) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFF8A80))
+            SafaGlyph(SafaIconKind.Info, Modifier.size(20.dp), tint = Color(0xFFFF8A80))
             Spacer(Modifier.width(8.dp))
             Text(text, color = Color(0xFFFFD7D2), fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
@@ -750,14 +683,6 @@ private fun ProcessingScreen(
     title: String,
     onCancel: () -> Unit
 ) {
-    val isUpload = state.phase == JobPhase.UPLOADING
-    val isLite = state.liteMode
-    val percent = when {
-        isUpload -> state.uploadPercent
-        isLite -> 50
-        else -> state.serverProgress
-    }
-
     Column(
         Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -776,59 +701,33 @@ private fun ProcessingScreen(
         WaveBars(playing = true, modifier = Modifier.fillMaxWidth().height(70.dp))
         Spacer(Modifier.height(20.dp))
 
-        if (isLite) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(54.dp))
-            Spacer(Modifier.height(12.dp))
-            Text(
-                state.liteProgressText ?: "بنفصل على تليفونك…",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center
-            )
-            Text(
-                "وضع خفيف — جودة أقل، من غير نت",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold
-            )
-        } else {
-            LinearProgressIndicator(
-                progress = { (percent.coerceIn(0, 100)) / 100f },
-                modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50)),
-                color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    when {
-                        isUpload -> "بنرفع الأغنية…"
-                        state.queuePosition > 0 -> "في الانتظار: رقم ${state.queuePosition}"
-                        state.stageLabel.isNotBlank() -> state.stageLabel
-                        state.phase == JobPhase.DOWNLOADING -> "بننزّل النتيجة…"
-                        else -> "بنفصل الصوت عن الموسيقى…"
-                    },
-                    fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f)
-                )
-                Text("$percent٪", fontSize = 15.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary)
-            }
-            Spacer(Modifier.height(16.dp))
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(54.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            state.liteProgressText ?: "بنفصل على تليفونك…",
+            fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center
+        )
+        Text(
+            "فصل كامل على الجهاز — من غير نت",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(18.dp))
 
-            // الخطوات الثلاث
-            StepRow("بنرفع الأغنية", done = !isUpload, active = isUpload)
-            Spacer(Modifier.height(8.dp))
-            StepRow(
-                "بنفصل الصوت عن الموسيقى",
-                done = state.phase == JobPhase.DOWNLOADING,
-                active = !isUpload && state.phase != JobPhase.DOWNLOADING
-            )
-            Spacer(Modifier.height(8.dp))
-            StepRow("بنجهّز النتيجة", done = state.phase == JobPhase.DOWNLOADING, active = state.phase == JobPhase.DOWNLOADING)
-        }
+        // الخطوات
+        StepRow("تجهيز الملف على جهازك", done = true, active = false)
+        Spacer(Modifier.height(8.dp))
+        StepRow("فصل الصوت عن الموسيقى", done = false, active = true)
+        Spacer(Modifier.height(8.dp))
+        StepRow("حفظ النتيجة", done = false, active = false)
 
         Spacer(Modifier.weight(1f))
         Text(
-            "الفصل الحقيقي بالذكاء الاصطناعي بياخد وقت على حسب طول الأغنية — بنوريك التقدم الحقيقي، مش هنوعدك بحاجة فورية.",
+            "الفصل بيتم بالكامل على تليفونك بالذكاء الاصطناعي — من غير ما أي حاجة تتبعت برّه الجهاز. بياخد وقت على حسب طول المقطع.",
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))
         OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Close, contentDescription = null)
+            SafaGlyph(SafaIconKind.Close, Modifier.size(18.dp), brush = accentVerticalBrush())
             Spacer(Modifier.width(8.dp))
             Text("إلغاء", fontWeight = FontWeight.Bold)
         }
@@ -851,7 +750,7 @@ private fun StepRow(label: String, done: Boolean, active: Boolean) {
                 .border(2.dp, if (done || active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.3f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (done) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            if (done) SafaGlyph(SafaIconKind.Check, Modifier.size(16.dp), tint = Color.White)
         }
         Spacer(Modifier.width(10.dp))
         Text(
@@ -942,7 +841,7 @@ private fun PlayerScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { player.pauseAll(); onBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.tertiary)
+                SafaGlyph(SafaIconKind.Back, Modifier.size(22.dp), brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)))
             }
             Text("النتيجة جاهزة", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
         }
@@ -988,7 +887,7 @@ private fun PlayerScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(m.icon, contentDescription = null, tint = if (isActive) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(20.dp))
+                                SafaGlyph(m.icon, Modifier.size(20.dp), tint = if (isActive) MaterialTheme.colorScheme.onPrimary else Color.White)
                                 Text(
                                     m.label, fontSize = 14.sp, fontWeight = FontWeight.Black,
                                     color = if (isActive) MaterialTheme.colorScheme.onPrimary else if (enabled) Color.White else Color.White.copy(alpha = 0.35f)
@@ -1047,11 +946,7 @@ private fun PlayerScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "إيقاف" else "تشغيل",
-                            tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(38.dp)
-                        )
+                        SafaGlyph(if (isPlaying) SafaIconKind.Pause else SafaIconKind.Play, Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     }
                     Spacer(Modifier.width(10.dp))
                     IconButton(onClick = { player.skipBy(10_000); positionMs = player.currentPosition() }) {
@@ -1094,7 +989,7 @@ private fun PlayerScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
-                Icon(Icons.Filled.SaveAlt, contentDescription = null)
+                SafaGlyph(SafaIconKind.Download, Modifier.size(20.dp), brush = accentVerticalBrush())
                 Spacer(Modifier.width(6.dp))
                 Text("حفظ الصوت بس", fontWeight = FontWeight.Black, fontSize = 15.sp)
             }
@@ -1103,7 +998,7 @@ private fun PlayerScreen(
                 modifier = Modifier.weight(1f).height(54.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Icon(Icons.Filled.SaveAlt, contentDescription = null)
+                SafaGlyph(SafaIconKind.Download, Modifier.size(20.dp), brush = accentVerticalBrush())
                 Spacer(Modifier.width(6.dp))
                 Text("حفظ الموسيقى بس", fontWeight = FontWeight.Black, fontSize = 15.sp)
             }
@@ -1114,7 +1009,7 @@ private fun PlayerScreen(
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
-            Icon(Icons.Filled.Share, contentDescription = null)
+            SafaGlyph(SafaIconKind.Share, Modifier.size(20.dp), brush = accentVerticalBrush())
             Spacer(Modifier.width(8.dp))
             Text("شارك الصوت بس (واتساب…)", fontWeight = FontWeight.Bold)
         }
@@ -1199,11 +1094,7 @@ private fun EmptyCard(title: String, message: String) {
             Modifier.fillMaxWidth().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                Icons.Filled.MusicNote, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp)
-            )
+            SafaGlyph(SafaIconKind.MusicNote, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(6.dp))
@@ -1249,7 +1140,7 @@ private fun HistoryScreen(
                                 Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                                SafaGlyph(SafaIconKind.MusicNote, Modifier.size(22.dp), brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(
@@ -1262,21 +1153,17 @@ private fun HistoryScreen(
                                         append(SongRepository.formatDuration(entry.durationSec))
                                         append(" · ")
                                         append(
-                                            when {
-                                                entry.isLite -> "وضع خفيف (أوفلاين)"
-                                                entry.engine == "spleeter" -> "Spleeter"
-                                                else -> "Demucs"
-                                            }
+                                            if (entry.isLite) "وضع خفيف (أوفلاين)" else "فصل صَفا"
                                         )
                                     },
                                     fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f)
                                 )
                             }
                             IconButton(onClick = { onOpen(entry) }) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "شغّل", tint = MaterialTheme.colorScheme.primary)
+                                SafaGlyph(SafaIconKind.Play, Modifier.size(22.dp), brush = accentVerticalBrush())
                             }
                             IconButton(onClick = { onDelete(entry) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "احذف", tint = Color(0xFFFF8A80))
+                                SafaGlyph(SafaIconKind.Delete, Modifier.size(20.dp), tint = Color(0xFFFF8A80))
                             }
                         }
                     }
@@ -1285,48 +1172,4 @@ private fun HistoryScreen(
         }
         Spacer(Modifier.height(8.dp))
     }
-}
-
-// ===========================================================================
-// إعدادات السيرفر
-// ===========================================================================
-
-@Composable
-private fun SettingsDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    val context = LocalContext.current
-    var url by remember { mutableStateOf(ServerConfig.baseUrl(context)) }
-    var token by remember { mutableStateOf(ServerConfig.proToken(context)) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("إعدادات السيرفر", fontWeight = FontWeight.Black) },
-        text = {
-            Column {
-                Text(
-                    "عنوان سيرفر صَفا (للفصل بالسيرفر). المحاكي: http://10.0.2.2:8000/ — وتليفون حقيقي: عنوان السيرفر المنشور (https).",
-                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f)
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = url, onValueChange = { url = it },
-                    label = { Text("عنوان السيرفر") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = token, onValueChange = { token = it },
-                    label = { Text("توكن برو (اختياري)") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(url, token) },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-            ) { Text("حفظ", fontWeight = FontWeight.Black) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
-    )
 }

@@ -97,6 +97,13 @@ fun MusicLibraryScreen(
     val context = LocalContext.current
     val state by vm.uiState.collectAsState()
     val engineState by vm.playerState.collectAsState()
+
+    // إظهار أي خطأ تشغيل بدل الصمت
+    LaunchedEffect(engineState.errorMessage) {
+        engineState.errorMessage?.let { msg ->
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val tracks = vm.filteredTracks()
 
     var showWallpaper by remember { mutableStateOf(false) }
@@ -123,11 +130,11 @@ fun MusicLibraryScreen(
                 )
             }
             GlassIconButton(onClick = { showWallpaper = true }) {
-                Icon(Icons.Filled.Image, contentDescription = "خلفية المشغّل", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
+                SafaGlyph(SafaIconKind.Image, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
             Spacer(Modifier.width(8.dp))
             GlassIconButton(onClick = { vm.scanTracks() }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "إعادة فحص", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
+                SafaGlyph(SafaIconKind.Refresh, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -138,11 +145,11 @@ fun MusicLibraryScreen(
             onValueChange = vm::onSearchChange,
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("دوّر على أغنية أو مطرب أو ألبوم…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
+            leadingIcon = { SafaGlyph(SafaIconKind.Search, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary) },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { vm.onSearchChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "امسح البحث", tint = Color.White.copy(alpha = 0.7f))
+                        SafaGlyph(SafaIconKind.Close, Modifier.size(20.dp), tint = Color.White.copy(alpha = 0.7f))
                     }
                 }
             },
@@ -188,19 +195,19 @@ fun MusicLibraryScreen(
         // المجموعات السريعة
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             QuickCollectionCard(
-                icon = Icons.Filled.Favorite, title = "المفضلة",
+                icon = SafaIconKind.Favorite, title = "المفضلة",
                 subtitle = "${state.favorites.size} أغنية",
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenCollection("favorites") }
             )
             QuickCollectionCard(
-                icon = Icons.Filled.History, title = "الأخيرة",
+                icon = SafaIconKind.Clock, title = "الأخيرة",
                 subtitle = "${state.recents.size} أغنية",
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenCollection("recents") }
             )
             QuickCollectionCard(
-                icon = Icons.Filled.EmojiEvents, title = "الأكثر استماعًا",
+                icon = SafaIconKind.Eq, title = "الأكثر استماعًا",
                 subtitle = "تشغيلاتك",
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenCollection("top") }
@@ -284,7 +291,7 @@ fun MusicLibraryScreen(
 
 @Composable
 private fun QuickCollectionCard(
-    icon: ImageVector,
+    icon: SafaIconKind,
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
@@ -304,7 +311,7 @@ private fun QuickCollectionCard(
                     .background(accentBrush()),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                SafaGlyph(icon, Modifier.size(16.dp), tint = Color.White)
             }
             Spacer(Modifier.height(5.dp))
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
@@ -374,7 +381,7 @@ private fun TrackRow(
                     Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                    SafaGlyph(SafaIconKind.MusicNote, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.tertiary)
                 }
             }
             Spacer(Modifier.width(11.dp))
@@ -396,16 +403,16 @@ private fun TrackRow(
                 )
             }
             if (isPlayingNow) {
-                Icon(Icons.Filled.GraphicEq, contentDescription = "يُشغَّل الآن", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                SafaGlyph(SafaIconKind.Eq, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.width(4.dp))
             }
             if (isFav) {
-                Icon(Icons.Filled.Favorite, contentDescription = "مفضلة", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                SafaGlyph(SafaIconKind.Favorite, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(2.dp))
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "خيارات الأغنية", tint = Color.White.copy(alpha = 0.8f))
+                    SafaGlyph(SafaIconKind.More, Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.85f))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
@@ -456,7 +463,7 @@ private fun TrackRow(
                                     .padding(vertical = 12.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                                SafaGlyph(SafaIconKind.MusicNote, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(pl.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -470,7 +477,7 @@ private fun TrackRow(
                         showAddDialog = false
                         showCreateDialog = true
                     }) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                        SafaGlyph(SafaIconKind.Add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
                         Spacer(Modifier.width(6.dp))
                         Text("قائمة جديدة بهذه الأغنية", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                     }
@@ -519,7 +526,7 @@ private fun PermissionNeededCard(onRequest: () -> Unit) {
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
+            SafaGlyph(SafaIconKind.MusicNote, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.height(12.dp))
             Text(
                 "محتاجين إذن الأغاني", fontSize = 20.sp, fontWeight = FontWeight.Black,
@@ -550,7 +557,7 @@ private fun EmptyLibraryCard(searching: Boolean, onRescan: () -> Unit) {
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(if (searching) Icons.Filled.Search else Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
+            SafaGlyph(if (searching) SafaIconKind.Search else SafaIconKind.MusicNote, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.height(8.dp))
             Text(
                 if (searching) "مفيش نتائج للبحث ده" else "مفيش أغاني على الجهاز",

@@ -90,7 +90,7 @@ fun MiniPlayerBar(
                     Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(accentBrush()),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    SafaGlyph(SafaIconKind.MusicNote, Modifier.size(24.dp), tint = Color.White)
                 }
             }
             Spacer(Modifier.width(11.dp))
@@ -105,21 +105,17 @@ fun MiniPlayerBar(
                 )
             }
             IconButton(onClick = { engine.previous() }) {
-                Icon(Icons.Filled.SkipPrevious, contentDescription = "السابقة", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
+                SafaGlyph(SafaIconKind.Previous, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.9f))
             }
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(accentBrush())
                     .clickable { engine.togglePlayPause() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
-                    tint = Color.White, modifier = Modifier.size(24.dp)
-                )
+                SafaGlyph(if (isPlaying) SafaIconKind.Pause else SafaIconKind.Play, Modifier.size(24.dp), tint = Color.White)
             }
             IconButton(onClick = { engine.next() }) {
-                Icon(Icons.Filled.SkipNext, contentDescription = "التالية", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
+                SafaGlyph(SafaIconKind.Next, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.9f))
             }
         }
 

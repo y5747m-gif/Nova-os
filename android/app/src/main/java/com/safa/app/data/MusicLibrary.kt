@@ -71,7 +71,7 @@ object MusicLibrary {
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
-            MediaStore.Audio.Media.IS_MUSIC + " != 0",
+            null,
             null,
             MediaStore.Audio.Media.DATE_ADDED + " DESC"
         )?.use { c ->

@@ -94,26 +94,26 @@ fun PlaylistsScreen(
                 )
             }
             IconButton(onClick = { showCreate = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "قائمة جديدة", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                SafaGlyph(SafaIconKind.Add, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
             }
         }
         Spacer(Modifier.height(14.dp))
 
         // المجموعات الذكية
         CollectionShortcutRow(
-            icon = Icons.Filled.Favorite, title = "المفضلة",
+            icon = SafaIconKind.Favorite, title = "المفضلة",
             subtitle = "${state.favorites.size} أغنية بتحبها",
             onClick = { onOpenCollection("favorites") }
         )
         Spacer(Modifier.height(9.dp))
         CollectionShortcutRow(
-            icon = Icons.Filled.History, title = "سُمعت قريبًا",
+            icon = SafaIconKind.Clock, title = "سُمعت قريبًا",
             subtitle = "${state.recents.size} أغنية أخيرة",
             onClick = { onOpenCollection("recents") }
         )
         Spacer(Modifier.height(9.dp))
         CollectionShortcutRow(
-            icon = Icons.Filled.EmojiEvents, title = "الأكثر استماعًا",
+            icon = SafaIconKind.Eq, title = "الأكثر استماعًا",
             subtitle = "حسب عدّاد تشغيلك",
             onClick = { onOpenCollection("top") }
         )
@@ -135,7 +135,7 @@ fun PlaylistsScreen(
                     Modifier.padding(24.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(44.dp))
+                    SafaGlyph(SafaIconKind.Queue, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.tertiary)
                     Spacer(Modifier.height(10.dp))
                     Text("لسه مفيش قوائم", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
                     Spacer(Modifier.height(6.dp))
@@ -218,7 +218,7 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun CollectionShortcutRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+private fun CollectionShortcutRow(icon: SafaIconKind, title: String, subtitle: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
@@ -231,14 +231,14 @@ private fun CollectionShortcutRow(icon: ImageVector, title: String, subtitle: St
                 Modifier.size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(11.dp)).background(accentBrush()),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                SafaGlyph(icon, Modifier.size(19.dp), tint = Color.White)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White)
                 Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
             }
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            SafaGlyph(SafaIconKind.Play, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -274,7 +274,7 @@ private fun PlaylistCard(
                     Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(accentBrush()),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White)
+                    SafaGlyph(SafaIconKind.MusicNote, Modifier.size(26.dp), tint = Color.White)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -290,7 +290,7 @@ private fun PlaylistCard(
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "حذف القائمة", tint = Color(0xFFFF8A80))
+                SafaGlyph(SafaIconKind.Delete, Modifier.size(21.dp), tint = Color(0xFFFF8A80))
             }
         }
     }
@@ -339,7 +339,7 @@ fun PlaylistDetailScreen(
         },
         trailingFor = { track ->
             IconButton(onClick = { vm.removeTrackFromPlaylist(playlistId, track.id) }) {
-                Icon(Icons.Filled.Delete, contentDescription = "إزالة من القائمة", tint = Color(0xFFFF8A80))
+                SafaGlyph(SafaIconKind.Delete, Modifier.size(21.dp), tint = Color(0xFFFF8A80))
             }
         },
         playsOf = { track -> state.playCounts[track.id] ?: 0 }
@@ -396,7 +396,7 @@ fun CollectionScreen(
         trailingFor = { track ->
             if (kind == "favorites") {
                 IconButton(onClick = { vm.toggleFavorite(track.id) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "إزالة من المفضلة", tint = Color(0xFFFF8A80))
+                    SafaGlyph(SafaIconKind.Delete, Modifier.size(21.dp), tint = Color(0xFFFF8A80))
                 }
             }
         },
@@ -424,7 +424,7 @@ private fun TrackListScaffold(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.tertiary)
+                SafaGlyph(SafaIconKind.Back, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -441,7 +441,7 @@ private fun TrackListScaffold(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    SafaGlyph(SafaIconKind.Play, Modifier.size(24.dp), tint = Color.White)
                     Spacer(Modifier.width(6.dp))
                     Text("شغّل الكل", fontWeight = FontWeight.Black)
                 }
@@ -459,7 +459,7 @@ private fun TrackListScaffold(
                     Modifier.padding(24.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
+                    SafaGlyph(SafaIconKind.MusicNote, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.tertiary)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         emptyText, fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f),
@@ -514,7 +514,7 @@ private fun SimpleTrackRow(
                     Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                    SafaGlyph(SafaIconKind.MusicNote, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.tertiary)
                 }
             }
             Spacer(Modifier.width(11.dp))

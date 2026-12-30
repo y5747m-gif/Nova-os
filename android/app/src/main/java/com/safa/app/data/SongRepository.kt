@@ -63,7 +63,7 @@ object SongRepository {
 
         val cursor = context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection, MediaStore.Audio.Media.IS_MUSIC + " != 0",
+            projection, null,
             null, MediaStore.Audio.Media.TITLE + " ASC"
         )
 

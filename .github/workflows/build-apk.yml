@@ -89,3 +89,17 @@ jobs:
             Note: debug-signed for sideloading/testing — build a release-signed APK
             locally with your own keystore for production distribution.
           files: ${{ runner.temp }}/apk-out/SoundASO-2.0.0.apk
+
+      - name: Publish APK on the website
+        run: |
+          mkdir -p website/public
+          cp android/app/build/outputs/apk/debug/app-debug.apk website/public/SoundASO.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website/public/SoundASO.apk
+          if git diff --cached --quiet; then
+            echo "APK unchanged on the website — nothing to publish."
+            exit 0
+          fi
+          git commit -m "Publish SoundASO.apk on website (CI)"
+          git push origin HEAD:${{ github.ref_name }}

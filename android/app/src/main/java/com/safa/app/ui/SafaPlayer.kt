@@ -14,10 +14,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 
 /** أوضاع المشغّلة الثلاثة — التبديل فوري وبنفس الموضع. */
-enum class PlayerMode(val label: String, val icon: ImageVector) {
-    ORIGINAL("الأصلية", Icons.Filled.MusicNote),
-    VOCALS("الصوت بس", Icons.Filled.Mic),
-    MUSIC("الموسيقى بس", Icons.Filled.GraphicEq)
+enum class PlayerMode(val label: String, val icon: SafaIconKind) {
+    ORIGINAL("الأصلية", SafaIconKind.MusicNote),
+    VOCALS("الصوت بس", SafaIconKind.Mic),
+    MUSIC("الموسيقى بس", SafaIconKind.Eq)
 }
 
 /**

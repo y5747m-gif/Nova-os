@@ -224,7 +224,7 @@ fun WallpaperPickerContent(vm: PlayerViewModel) {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Palette, contentDescription = null, tint = scheme.primary)
+            SafaGlyph(SafaIconKind.Image, Modifier.size(22.dp), tint = scheme.primary)
             Spacer(Modifier.width(8.dp))
             Text(
                 "المظهر والخلفية", fontSize = 20.sp, fontWeight = FontWeight.Bold,
@@ -266,10 +266,7 @@ fun WallpaperPickerContent(vm: PlayerViewModel) {
                         contentAlignment = Alignment.Center
                     ) {
                         if (selected) {
-                            Icon(
-                                Icons.Filled.Check, contentDescription = null,
-                                tint = theme.onPrimary, modifier = Modifier.size(22.dp)
-                            )
+                            SafaGlyph(SafaIconKind.Check, Modifier.size(22.dp), tint = theme.onPrimary)
                         }
                     }
                     Spacer(Modifier.height(5.dp))
@@ -331,13 +328,13 @@ fun WallpaperPickerContent(vm: PlayerViewModel) {
                             )
                         } else {
                             Box(Modifier.fillMaxSize().background(scheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Image, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(26.dp))
+                                SafaGlyph(SafaIconKind.Image, Modifier.size(26.dp), tint = scheme.primary)
                             }
                         }
                     } else {
                         Box(Modifier.fillMaxSize().background(scheme.surfaceVariant), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Filled.Image, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+                                SafaGlyph(SafaIconKind.Image, Modifier.size(24.dp), tint = scheme.primary)
                                 Text(
                                     "من هاتفك", fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     color = scheme.onSurface.copy(alpha = 0.8f)
@@ -369,7 +366,7 @@ fun WallpaperPickerContent(vm: PlayerViewModel) {
         if (mode == "custom") {
             Spacer(Modifier.height(6.dp))
             TextButton(onClick = { vm.clearCustomWallpaper() }) {
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = scheme.error, modifier = Modifier.size(18.dp))
+                SafaGlyph(SafaIconKind.Delete, Modifier.size(18.dp), tint = scheme.error)
                 Spacer(Modifier.width(6.dp))
                 Text("إزالة الصورة والرجوع للثيم", color = scheme.error, fontWeight = FontWeight.Bold)
             }
@@ -434,7 +431,7 @@ private fun WallpaperTile(
                         .size(20.dp).clip(CircleShape).background(scheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(13.dp))
+                    SafaGlyph(SafaIconKind.Check, Modifier.size(13.dp), tint = scheme.onPrimary)
                 }
             }
         }

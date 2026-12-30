@@ -98,7 +98,7 @@ fun SettingsScreen(
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                SafaGlyph(SafaIconKind.Back, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -109,12 +109,12 @@ fun SettingsScreen(
                     color = Color.White.copy(alpha = 0.55f)
                 )
             }
-            Icon(Icons.Filled.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), modifier = Modifier.size(26.dp))
+            SafaGlyph(SafaIconKind.Sliders, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
         }
         Spacer(Modifier.height(16.dp))
 
         // ---------- قسم المظهر ----------
-        SectionHeader(icon = Icons.Filled.Palette, title = "المظهر والثيم")
+        SectionHeader(icon = SafaIconKind.Image, title = "المظهر والثيم")
 
         // دواير اختيار الثيم (مع اسم الثيم الحالي)
         Row(
@@ -140,7 +140,7 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (selected) {
-                            Icon(Icons.Filled.Check, contentDescription = "مختار", tint = Color.White, modifier = Modifier.size(22.dp))
+                            SafaGlyph(SafaIconKind.Check, Modifier.size(22.dp), tint = Color.White)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -178,7 +178,7 @@ fun SettingsScreen(
         )
         Spacer(Modifier.height(6.dp))
         TextButton(onClick = { showAppearance = true }) {
-            Icon(Icons.Filled.Image, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+            SafaGlyph(SafaIconKind.Image, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.width(6.dp))
             Text("اختيار خلفية جاهزة أو من صورك…", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
         }
@@ -186,10 +186,10 @@ fun SettingsScreen(
 
         // ---------- قسم السجل ----------
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            SectionHeader(icon = Icons.Filled.History, title = "سجل الفصل", modifier = Modifier.weight(1f))
+            SectionHeader(icon = SafaIconKind.Clock, title = "سجل الفصل", modifier = Modifier.weight(1f))
             if (safaUi.history.isNotEmpty()) {
                 TextButton(onClick = { safaVm.clearHistory() }) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+                    SafaGlyph(SafaIconKind.Delete, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(4.dp))
                     Text("مسح الكل", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                 }
@@ -200,7 +200,7 @@ fun SettingsScreen(
         if (safaUi.history.isEmpty()) {
             SettingsCard {
                 Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(32.dp))
+                    SafaGlyph(SafaIconKind.Clock, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.tertiary)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "السجل فاضي — نتائج الفصل هتظهر هنا بعد أول عملية فصل.",
@@ -221,7 +221,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
 
         // ---------- حول التطبيق ----------
-        SectionHeader(icon = Icons.Filled.Info, title = "حول صَفا")
+        SectionHeader(icon = SafaIconKind.Info, title = "حول صَفا")
         SettingsCard {
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,7 +246,7 @@ fun SettingsScreen(
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                    SafaGlyph(SafaIconKind.Download, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "استخدم Sound ASO وصَفا بس مع الأغاني اللي عندك حقوق استخدامها.",
@@ -276,13 +276,13 @@ private fun SettingsCard(content: @Composable () -> Unit) {
 
 /** عنوان قسم مع أيقونة في بلاطة مموّجة. */
 @Composable
-private fun SectionHeader(icon: ImageVector, title: String, modifier: Modifier = Modifier) {
+private fun SectionHeader(icon: SafaIconKind, title: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(accentBrush()),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+            SafaGlyph(icon, Modifier.size(17.dp), tint = Color.White)
         }
         Spacer(Modifier.width(10.dp))
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.White)
@@ -387,7 +387,7 @@ private fun AppearancePreviewCard(playerVm: PlayerViewModel, playerUi: PlayerUiS
     }
     Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Image, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
+        SafaGlyph(SafaIconKind.Image, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
         Spacer(Modifier.width(6.dp))
         Text(
             "الآن: $modeLabel",
@@ -425,7 +425,7 @@ private fun HistorySettingsRow(entry: HistoryEntry, onDelete: () -> Unit) {
                 Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(accentBrush()),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.History, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                SafaGlyph(SafaIconKind.Clock, Modifier.size(22.dp), tint = Color.White)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -433,7 +433,7 @@ private fun HistorySettingsRow(entry: HistoryEntry, onDelete: () -> Unit) {
             Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 buildString {
-                    append(if (entry.isLite) "محرك خفيف على الجهاز" else "محرك السيرفر")
+                    append(if (entry.isLite) "محرك خفيف على الجهاز" else "فصل صَفا")
                     append(" · ")
                     append(SongRepository.formatDuration(entry.durationSec))
                     append(" · ")
@@ -449,7 +449,7 @@ private fun HistorySettingsRow(entry: HistoryEntry, onDelete: () -> Unit) {
                 .clickable { onDelete() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.Delete, contentDescription = "حذف من السجل", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+            SafaGlyph(SafaIconKind.Delete, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.error)
         }
     }
 }

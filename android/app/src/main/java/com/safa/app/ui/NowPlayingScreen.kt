@@ -129,6 +129,13 @@ fun NowPlayingScreen(
     val context = LocalContext.current
     val engineState by vm.playerState.collectAsState()
     val uiState by vm.uiState.collectAsState()
+
+    // إظهار أي خطأ تشغيل بدل الصمت
+    LaunchedEffect(engineState.errorMessage) {
+        engineState.errorMessage?.let { msg ->
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val engine = vm.engine
 
     val track = vm.trackById(engineState.currentTrackId)
@@ -157,7 +164,7 @@ fun NowPlayingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(64.dp))
+                SafaGlyph(SafaIconKind.MusicNote, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "لسه ما اختارتش أغنية", fontSize = 22.sp, fontWeight = FontWeight.Black,
@@ -219,7 +226,7 @@ fun NowPlayingScreen(
                         .clickable { onGoLibrary() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع للمكتبة", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                    SafaGlyph(SafaIconKind.Back, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -235,7 +242,7 @@ fun NowPlayingScreen(
                             .clickable { menuOpen = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "خيارات", tint = Color.White, modifier = Modifier.size(20.dp))
+                        SafaGlyph(SafaIconKind.More, Modifier.size(20.dp), tint = Color.White)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -318,15 +325,9 @@ fun NowPlayingScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { vm.toggleFavorite(track.id) }) {
                     if (isFav) {
-                        Icon(
-                            Icons.Filled.Favorite, contentDescription = "في المفضلة",
-                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp * favScale)
-                        )
+                        SafaGlyph(SafaIconKind.Favorite, Modifier.size(26.dp * favScale), tint = MaterialTheme.colorScheme.primary)
                     } else {
-                        Icon(
-                            Icons.Filled.FavoriteBorder, contentDescription = "أضِف للمفضلة",
-                            tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(26.dp)
-                        )
+                        SafaGlyph(SafaIconKind.FavoriteBorder, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.8f))
                     }
                 }
                 Text(
@@ -371,14 +372,10 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { engine.setShuffle(!engineState.shuffle) }) {
-                    Icon(
-                        Icons.Filled.Shuffle, contentDescription = "تشغيل عشوائي",
-                        tint = if (engineState.shuffle) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f),
-                        modifier = Modifier.size(26.dp)
-                    )
+                    SafaGlyph(SafaIconKind.Shuffle, Modifier.size(26.dp), tint = if (engineState.shuffle) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f))
                 }
                 IconButton(onClick = { engine.previous() }) {
-                    Icon(Icons.Filled.SkipPrevious, contentDescription = "السابقة", tint = Color.White, modifier = Modifier.size(36.dp))
+                    SafaGlyph(SafaIconKind.Previous, Modifier.size(34.dp), tint = Color.White)
                 }
                 Box(
                     Modifier.size(74.dp).shadow(16.dp, CircleShape).clip(CircleShape)
@@ -386,23 +383,14 @@ fun NowPlayingScreen(
                         .clickable { engine.togglePlayPause() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
-                        tint = Color.White, modifier = Modifier.size(42.dp)
-                    )
+                    SafaGlyph(if (isPlaying) SafaIconKind.Pause else SafaIconKind.Play, Modifier.size(42.dp), tint = Color.White)
                 }
                 IconButton(onClick = { engine.next() }) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = "التالية", tint = Color.White, modifier = Modifier.size(36.dp))
+                    SafaGlyph(SafaIconKind.Next, Modifier.size(34.dp), tint = Color.White)
                 }
                 IconButton(onClick = { engine.cycleRepeat() }) {
                     val mode = engineState.repeatMode
-                    Icon(
-                        if (mode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = "التكرار",
-                        tint = if (mode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f),
-                        modifier = Modifier.size(26.dp)
-                    )
+                    SafaGlyph(SafaIconKind.Repeat, Modifier.size(26.dp), tint = if (mode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -414,42 +402,32 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ActionItem(
-                    icon = { tint ->
-                        Icon(Icons.Filled.Lyrics, contentDescription = "الكلمات", tint = tint, modifier = Modifier.size(24.dp))
-                    },
+                    kind = SafaIconKind.Mic,
                     label = "كلمات",
                     active = showLyrics,
                     onClick = { showLyrics = !showLyrics }
                 )
                 ActionItem(
-                    icon = { tint ->
-                        Icon(Icons.Filled.GraphicEq, contentDescription = "وحدة الصوت", tint = tint, modifier = Modifier.size(24.dp))
-                    },
+                    kind = SafaIconKind.Eq,
                     label = "الصوت",
                     active = uiState.eq.enabled && uiState.eq.preset != "flat",
                     onClick = { showEq = true }
                 )
                 ActionItem(
-                    icon = { tint ->
-                        Icon(Icons.Filled.QueueMusic, contentDescription = "قائمة التشغيل", tint = tint, modifier = Modifier.size(24.dp))
-                    },
+                    kind = SafaIconKind.Queue,
                     label = "القائمة",
                     active = false,
                     onClick = { showQueue = true }
                 )
                 ActionItem(
-                    icon = { tint ->
-                        Icon(Icons.Filled.Bedtime, contentDescription = "مؤقّت النوم", tint = tint, modifier = Modifier.size(24.dp))
-                    },
+                    kind = SafaIconKind.Moon,
                     label = if (engineState.sleepRemainingMs > 0)
                         formatSleep(engineState.sleepRemainingMs) else "نوم",
                     active = engineState.sleepRemainingMs > 0,
                     onClick = { showSleep = true }
                 )
                 ActionItem(
-                    icon = { tint ->
-                        Icon(Icons.Filled.Image, contentDescription = "الخلفية", tint = tint, modifier = Modifier.size(24.dp))
-                    },
+                    kind = SafaIconKind.Image,
                     label = "خلفية",
                     active = uiState.wallpaperMode == "custom",
                     onClick = { showWallpaper = true }
@@ -556,17 +534,17 @@ fun NowPlayingScreen(
 
 @Composable
 private fun ActionItem(
-    icon: @Composable (Color) -> Unit,
+    kind: SafaIconKind,
     label: String,
     active: Boolean,
     onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable { onClick() }.padding(horizontal = 6.dp, vertical = 4.dp)
+        modifier = Modifier.clickable { onClick() }.padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        icon(if (active) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.8f))
-        Spacer(Modifier.height(2.dp))
+        GlassGlyphTile(kind = kind, tileSize = 44.dp, glyphSize = 22.dp)
+        Spacer(Modifier.height(4.dp))
         Text(
             label, fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = if (active) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.6f)
@@ -651,7 +629,7 @@ private fun ArtworkWithGestures(track: MusicTrack, playing: Boolean, engine: Pla
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(96.dp))
+                SafaGlyph(SafaIconKind.MusicNote, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
         }
 
@@ -746,7 +724,7 @@ private fun LyricsView(
     if (lines.isEmpty()) {
         Box(Modifier.size(272.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Lyrics, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(44.dp))
+                SafaGlyph(SafaIconKind.Mic, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "مفيش كلمات محفوظة للأغنية دي",
@@ -846,7 +824,7 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isCurrent && engineState.isPlaying) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                        SafaGlyph(SafaIconKind.Play, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
                         Spacer(Modifier.width(8.dp))
                     }
                     Column(Modifier.weight(1f)) {
