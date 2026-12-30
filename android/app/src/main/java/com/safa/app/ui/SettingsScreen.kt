@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -454,6 +455,7 @@ private fun HistorySettingsRow(entry: HistoryEntry, onDelete: () -> Unit) {
 }
 
 /** يفتح شيت اختيار الخلفية الكامل (بريسيتس + صورة من الهاتف). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppearanceSheetHost(playerVm: PlayerViewModel, onDismiss: () -> Unit) {
     androidx.compose.material3.ModalBottomSheet(

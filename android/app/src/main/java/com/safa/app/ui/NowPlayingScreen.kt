@@ -715,6 +715,9 @@ private fun VisualizerBars(engine: PlayerEngine, playing: Boolean) {
         }
     }
     val barBrush = accentVerticalBrush()
+    val softTop = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
+    val softBottom = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val barBrushSoft = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(softTop, softBottom))
     Row(
         Modifier.fillMaxWidth().height(52.dp),
         horizontalArrangement = Arrangement.Center,
@@ -725,7 +728,7 @@ private fun VisualizerBars(engine: PlayerEngine, playing: Boolean) {
             Box(
                 Modifier.width(5.dp).height(((h.coerceIn(0.08f, 1f)) * 46).dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (gold) barBrush else barBrush.copy(alpha = 0.55f))
+                    .background(if (gold) barBrush else barBrushSoft)
             )
             Spacer(Modifier.width(4.dp))
         }

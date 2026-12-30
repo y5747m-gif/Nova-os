@@ -117,6 +117,8 @@ import com.safa.app.data.HistoryEntry
 import com.safa.app.data.SongRepository
 import com.safa.app.lite.LiteSeparator
 import com.safa.app.ui.AppWallpaperLayer
+import com.safa.app.ui.accentBrush
+import com.safa.app.ui.accentVerticalBrush
 import com.safa.app.ui.BrandMark
 import com.safa.app.ui.LocalSurfaceAlpha
 import com.safa.app.ui.WallpaperPickerContent

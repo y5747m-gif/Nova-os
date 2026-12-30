@@ -149,15 +149,12 @@ private fun MiniWaveBars(playing: Boolean, modifier: Modifier = Modifier) {
         }
     }
     val heights = listOf(0.5f, 0.85f, 1f, 0.7f, 0.4f)
+    val brushTop = MaterialTheme.colorScheme.tertiary
+    val brushBottom = MaterialTheme.colorScheme.primary
     Canvas(modifier.width(52.dp)) {
         val w = size.width
         val h = size.height
-        val brush = Brush.verticalGradient(
-            listOf(
-                MaterialTheme.colorScheme.tertiary,
-                MaterialTheme.colorScheme.primary
-            )
-        )
+        val brush = Brush.verticalGradient(listOf(brushTop, brushBottom))
         val barW = w * 0.11f
         heights.forEachIndexed { i, base ->
             val phase = if (playing) kotlin.math.sin((tick + i * 2) * 0.7).toFloat() else 0f
