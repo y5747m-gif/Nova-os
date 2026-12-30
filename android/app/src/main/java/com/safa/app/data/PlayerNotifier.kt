@@ -119,10 +119,6 @@ object PlayerNotifier {
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setStyle(
-                NotificationCompat.MediaStyle()
-                    .setShowActionsInCompactView(0, 1, 2)
-            )
             .addAction(
                 R.drawable.ic_stat_prev, "السابق",
                 actionIntent(1, PlayerBus.ACTION_PREVIOUS)

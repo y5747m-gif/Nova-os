@@ -98,6 +98,7 @@ class LiteSeparator(private val context: Context) {
 
             // 2) تحميل نموذج MDX الخفيف
             val interpreter = loadInterpreter()
+            var modelResult: LiteResult? = null
             try {
                 // 3) STFT → طيف مركب
                 val (real, imag, frames) = stft(pcm)
@@ -150,11 +151,13 @@ class LiteSeparator(private val context: Context) {
                 writeWavMono(vocFile, vocals)
                 writeWavMono(musFile, music)
                 onProgress?.invoke(1f)
-                LiteResult(vocFile, musFile, "mdx")
+                modelResult = LiteResult(vocFile, musFile, "mdx")
             } finally {
                 try { interpreter.close() } catch (_: Exception) {}
             }
         }
+        return modelResult
+            ?: throw LiteException("حصلت مشكلة أثناء الفصل على الجهاز — جرّب من جديد.")
 
 
     // ----------------------------------------------------------------------
