@@ -155,9 +155,9 @@ class LiteSeparator(private val context: Context) {
             } finally {
                 try { interpreter.close() } catch (_: Exception) {}
             }
-        }
-        return modelResult
-            ?: throw LiteException("حصلت مشكلة أثناء الفصل على الجهاز — جرّب من جديد.")
+            return modelResult
+                ?: throw LiteException("حصلت مشكلة أثناء الفصل على الجهاز — جرّب من جديد.")
+    }
 
 
     // ----------------------------------------------------------------------
