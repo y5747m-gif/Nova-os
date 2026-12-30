@@ -1,14 +1,15 @@
 package com.safa.app.data
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.safa.app.MainActivity
 import com.safa.app.R
 import com.safa.app.ui.PlayerEngine
@@ -37,18 +38,30 @@ class MediaActionReceiver : BroadcastReceiver() {
             PlayerBus.ACTION_PREVIOUS -> engine.previous()
             PlayerBus.ACTION_STOP -> {
                 engine.pause()
-                PlayerNotifier.cancel(context)
+                // إيقاف كامل: الإشعار والخدمة الأمامية بيختفوا فوراً
+                PlaybackService.stop(context)
+                PlayerWidget.updateAll(context)
             }
         }
     }
 }
 
 /**
- * إشعار المشغّل المستمر مع أزرار تحكم — زي أي مشغّل موسيقى محترف.
+ * باني إشعار المشغّل الثابت — يُنشر من [PlaybackService] كإشعار أمامي
+ * (mediaPlayback) عشان مايختفيش أبداً طول ما فيه أغنية، حتى والتطبيق مقفول.
+ * فيه غلاف الألبوم وأزرار تحكم حقيقية (سابق/تشغيل-إيقاف/التالي/إيقاف).
  */
 object PlayerNotifier {
     private const val CHANNEL_ID = "soundaso_playback"
-    private const val NOTIFICATION_ID = 4201
+
+    const val NOTIFICATION_ID = 4201
+
+    /** آخر غلاف اتحمّل (لإعادة استخدامه في تحديثات الإشعار السريعة). */
+    @Volatile
+    var cachedArt: Bitmap? = null
+
+    @Volatile
+    var cachedArtKey: String? = null
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -68,8 +81,14 @@ object PlayerNotifier {
         }
     }
 
-    /** تحديث/إظهار الإشعار بالحالة الحالية. */
-    fun update(context: Context, title: String, artist: String, playing: Boolean) {
+    /** بناء إشعار المشغّل بالحالة الحالية (يُنشر عبر الخدمة الأمامية). */
+    fun build(
+        context: Context,
+        title: String,
+        artist: String,
+        playing: Boolean,
+        artwork: Bitmap?
+    ): Notification {
         ensureChannel(context)
 
         fun actionIntent(code: Int, action: String): PendingIntent {
@@ -93,40 +112,35 @@ object PlayerNotifier {
             .setContentTitle(title.ifBlank { "Sound ASO" })
             .setContentText(if (artist.isBlank()) context.getString(R.string.notif_now_playing) else artist)
             .setContentIntent(openPending)
-            .setOngoing(playing)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(
-                R.drawable.ic_stat_safa, "السابق",
+                R.drawable.ic_stat_prev, "السابق",
                 actionIntent(1, PlayerBus.ACTION_PREVIOUS)
             )
             .addAction(
-                R.drawable.ic_stat_safa,
+                if (playing) R.drawable.ic_stat_pause else R.drawable.ic_stat_play,
                 if (playing) "إيقاف مؤقت" else "تشغيل",
                 actionIntent(2, PlayerBus.ACTION_PLAY_PAUSE)
             )
             .addAction(
-                R.drawable.ic_stat_safa, "التالي",
+                R.drawable.ic_stat_next, "التالي",
                 actionIntent(3, PlayerBus.ACTION_NEXT)
             )
             .addAction(
-                R.drawable.ic_stat_safa, "إيقاف",
+                R.drawable.ic_stat_stop, "إيقاف",
                 actionIntent(4, PlayerBus.ACTION_STOP)
             )
 
-        try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
-        } catch (_: SecurityException) {
-            // إذن الإشعارات غير ممنوح — المشغّل يفضل شغال جوه التطبيق عادي
+        if (artwork != null) {
+            builder.setLargeIcon(artwork)
         }
-    }
 
-    fun cancel(context: Context) {
-        try {
-            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
-        } catch (_: Exception) {
-            // لا شيء
-        }
+        return builder.build()
     }
 }

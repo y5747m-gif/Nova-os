@@ -115,7 +115,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.safa.app.data.DeviceSong
 import com.safa.app.data.HistoryEntry
 import com.safa.app.data.SongRepository
-import com.safa.app.lite.LiteSeparator
 import com.safa.app.ui.AppWallpaperLayer
 import com.safa.app.ui.accentBrush
 import com.safa.app.ui.accentVerticalBrush
@@ -513,7 +512,6 @@ private fun DetailScreen(
     val art by produceState<Bitmap?>(initialValue = null, selected.uri) {
         value = withContext(Dispatchers.IO) { SongRepository.loadCoverArt(context, selected.uri) }
     }
-    val liteEligible = selected.durationSec in 1..LiteSeparator.MAX_SECONDS
 
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp)
@@ -566,24 +564,17 @@ private fun DetailScreen(
         }
         Spacer(Modifier.height(16.dp))
 
-        // الوضع الخفيف على الجهاز
+        // الفصل على الجهاز — أوفلاين بالكامل لأي طول أغنية (حتى ١٢ دقيقة)
         ModeCard(
             selected = true,
-            enabled = liteEligible,
-            title = "وضع خفيف — على تليفونك من غير نت",
-            subtitle = if (liteEligible)
-                "للمقاطع الأقل من دقيقة. جودة أقل من السيرفر، بس شغال أوفلاين تماماً."
-            else
-                "الوضع الخفيف للمقاطع الأقل من دقيقة بس — الأغنية دي أطول من كده.",
-            badge = "أوفلاين · جودة أقل",
+            enabled = true,
+            title = "فصل على جهازك — من غير نت نهائياً",
+            subtitle = "بيشتغل لأي أغنية مهما كان طولها. الجودة بتعتمد على توزيع الأغنية: الغناء المتمركز في النص بيتفصل أوضح ما يكون، والنتيجة بتتحفظ على جهازك بس.",
+            badge = "أوفلاين · على الجهاز",
             onClick = { }
         )
 
         Spacer(Modifier.weight(1f))
-
-        if (!liteEligible) {
-            WarningBanner("الفصل على الجهاز للمقاطع الأقل من دقيقة بس — الأغنية دي أطول من كده.")
-        }
 
         state.errorMessage?.let { err ->
             Spacer(Modifier.height(10.dp))
@@ -593,7 +584,7 @@ private fun DetailScreen(
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onStart,
-            enabled = liteEligible,
+            enabled = true,
             modifier = Modifier.fillMaxWidth().height(60.dp),
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
@@ -722,7 +713,7 @@ private fun ProcessingScreen(
 
         Spacer(Modifier.weight(1f))
         Text(
-            "الفصل بيتم بالكامل على تليفونك بالذكاء الاصطناعي — من غير ما أي حاجة تتبعت برّه الجهاز. بياخد وقت على حسب طول المقطع.",
+            "الفصل بيتم بالكامل على تليفونك من غير نت ومن غير ما أي حاجة تتبعّت برّه الجهاز. بياخد وقت على حسب طول الأغنية.",
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))

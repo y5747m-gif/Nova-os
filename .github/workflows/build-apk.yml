@@ -67,28 +67,28 @@ jobs:
       - name: Stage APK with a friendly name
         run: |
           mkdir -p "$RUNNER_TEMP/apk-out"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/SoundASO-2.0.0.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/SoundASO-2.1.0.apk"
           ls -lh "$RUNNER_TEMP/apk-out/"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: sound-aso-apk
-          path: ${{ runner.temp }}/apk-out/SoundASO-2.0.0.apk
+          path: ${{ runner.temp }}/apk-out/SoundASO-2.1.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-2.0.0-${{ github.run_number }}
-          name: Sound ASO 2.0.0 — APK
+          tag_name: apk-2.1.0-${{ github.run_number }}
+          name: Sound ASO 2.1.0 — APK
           prerelease: true
           body: |
-            Debug-signed Sound ASO 2.0.0 APK (installable on any Android 8+ device).
+            Debug-signed Sound ASO 2.1.0 APK (installable on any Android 8+ device).
             Brand identity v2: app-wide photo wallpaper, six themes, surface transparency.
             Note: debug-signed for sideloading/testing — build a release-signed APK
             locally with your own keystore for production distribution.
-          files: ${{ runner.temp }}/apk-out/SoundASO-2.0.0.apk
+          files: ${{ runner.temp }}/apk-out/SoundASO-2.1.0.apk
 
       - name: Publish APK on the website
         run: |

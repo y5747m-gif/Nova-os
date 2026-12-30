@@ -41,7 +41,8 @@ enum class SafaIconKind {
     Share, Volume, VolumeOff, Queue, Mic, Download, More,
     Back, Close, Search, Home, MusicNote, Album, Person,
     Sliders, Moon, Sun, Eq, Cast, Clock, Headphones,
-    Image, Check, Delete, Info, Refresh, Add
+    Image, Check, Delete, Info, Refresh, Add,
+    ChevronUp, ChevronDown, Folder, Upload, Radio
 }
 
 @Composable
@@ -415,6 +416,46 @@ private fun DrawScope.drawGlyph(kind: SafaIconKind, brush: Brush) {
         SafaIconKind.Add -> {
             line(12f, 5f, 12f, 19f, 2.2f)
             line(5f, 12f, 19f, 12f, 2.2f)
+        }
+        SafaIconKind.ChevronUp -> {
+            polyline(listOf(5.5f to 14.5f, 12f to 7.8f, 18.5f to 14.5f), 2.3f)
+        }
+        SafaIconKind.ChevronDown -> {
+            polyline(listOf(5.5f to 9.5f, 12f to 16.2f, 18.5f to 9.5f), 2.3f)
+        }
+        SafaIconKind.Folder -> {
+            val p = Path().apply {
+                moveTo(3.2f, 6.8f); lineTo(8.6f, 6.8f); lineTo(10.6f, 9f)
+                lineTo(20.8f, 9f)
+                quadraticBezierTo(21.4f, 9f, 21.4f, 9.8f)
+                lineTo(21.4f, 17.6f)
+                quadraticBezierTo(21.4f, 18.4f, 20.6f, 18.4f)
+                lineTo(3.4f, 18.4f)
+                quadraticBezierTo(2.6f, 18.4f, 2.6f, 17.6f)
+                lineTo(2.6f, 7.6f)
+                quadraticBezierTo(2.6f, 6.8f, 3.2f, 6.8f)
+                close()
+            }
+            drawPath(p, brush, style = stroke)
+            // نوتة موسيقية صغيرة جوه المجلد (هوية التطبيق)
+            drawCircle(brush, 1.5f, Offset(10.2f, 15.2f))
+            line(11.6f, 15.2f, 11.6f, 10.6f, 1.8f)
+            polyline(listOf(11.6f to 10.6f, 14.6f to 11.6f), 1.8f)
+        }
+        SafaIconKind.Upload -> {
+            line(12f, 16.5f, 12f, 4.8f, 2f)
+            polyline(listOf(7f to 9.8f, 12f to 4.8f, 17f to 9.8f), 2f)
+            polyline(
+                listOf(4.5f to 13.8f, 4.5f to 19.3f, 19.5f to 19.3f, 19.5f to 13.8f),
+                2f
+            )
+        }
+        SafaIconKind.Radio -> {
+            drawCircle(brush, 1.7f, Offset(12f, 12f))
+            polyline(listOf(8.2f to 10.4f, 7f to 12f, 8.2f to 13.6f), 2f)
+            polyline(listOf(15.8f to 10.4f, 17f to 12f, 15.8f to 13.6f), 2f)
+            polyline(listOf(5.2f to 8.6f, 3.4f to 12f, 5.2f to 15.4f), 2f)
+            polyline(listOf(18.8f to 8.6f, 20.6f to 12f, 18.8f to 15.4f), 2f)
         }
     }
     drawContext.canvas.restore()

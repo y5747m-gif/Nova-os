@@ -133,6 +133,23 @@ fun HeroSongCard(
                 )
                 Spacer(Modifier.width(14.dp))
                 MiniWaveBars(playing = true, modifier = Modifier.height(20.dp))
+                Spacer(Modifier.width(12.dp))
+                // اختصار فصل بصَفا — بيفتح شاشة تجهيز الفصل للأغنية دي
+                Row(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = surfaceAlpha * 0.85f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .clickable { onOpenSafa() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SafaGlyph(SafaIconKind.Mic, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "صَفا", fontSize = 14.sp, fontWeight = FontWeight.Black,
+                        color = Color.White
+                    )
+                }
             }
         }
     }

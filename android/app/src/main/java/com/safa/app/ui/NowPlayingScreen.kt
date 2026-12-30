@@ -155,6 +155,19 @@ fun NowPlayingScreen(
         onDispose { engine.setVisualizerActive(false) }
     }
 
+    // إبقاء الشاشة مضيئة أثناء التشغيل (اختيار من الإعدادات — افتراضياً مطفي)
+    DisposableEffect(uiState.keepScreenOn, engineState.isPlaying) {
+        val window = (context as? android.app.Activity)?.window
+        if (uiState.keepScreenOn && engineState.isPlaying) {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         // الخلفية موحدة للتطبيق كله دلوقتي (AppWallpaperLayer في MainActivity)
 
@@ -250,8 +263,8 @@ fun NowPlayingScreen(
                             onClick = { menuOpen = false; onOpenSafa(track) }
                         )
                         DropdownMenuItem(
-                            text = { Text("شارك الصوت بس (بعد الفصل بصَفا)") },
-                            onClick = { menuOpen = false; onOpenSafa(track) }
+                            text = { Text("شغّل أغاني زي دي (راديو)") },
+                            onClick = { menuOpen = false; vm.playSimilar(track) }
                         )
                         DropdownMenuItem(
                             text = { Text("المظهر والخلفية") },
@@ -491,7 +504,9 @@ fun NowPlayingScreen(
     if (showSleep) {
         SleepTimerDialog(
             activeRemainingMs = engineState.sleepRemainingMs,
+            afterTrackActive = engineState.sleepAfterTrack,
             onPick = { minutes -> vm.startSleepTimer(minutes); showSleep = false },
+            onPickAfterTrack = { engine.sleepAfterCurrentTrack(); showSleep = false },
             onCancelTimer = { vm.cancelSleepTimer(); showSleep = false },
             onDismiss = { showSleep = false }
         )
@@ -780,14 +795,26 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
     val engineState by vm.playerState.collectAsState()
     val queue = remember(engineState.queueIds) { vm.engine.queueTracks() }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Text(
-            "قائمة التشغيل (${queue.size})",
-            fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White
-        )
-        Text(
-            if (engineState.shuffle) "ترتيب عشوائي شغال دلوقتي" else "بالترتيب الأصلي",
-            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "قائمة التشغيل (${queue.size})",
+                    fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White
+                )
+                Text(
+                    if (engineState.shuffle) "ترتيب عشوائي شغال دلوقتي" else "بالترتيب الأصلي",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold
+                )
+            }
+            if (queue.size > 1) {
+                TextButton(onClick = { vm.engine.clearQueueExceptCurrent() }) {
+                    Text(
+                        "مسح الكل عدا الحالية", fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFF8A80), fontSize = 13.sp
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -814,7 +841,8 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
         }
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.height(420.dp)) {
-            items(queue, key = { it.id }) { t ->
+            items(count = queue.size, key = { queue[it].id }) { index ->
+                val t = queue[index]
                 val isCurrent = t.id == currentTrackId
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -823,8 +851,11 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isCurrent && engineState.isPlaying) {
-                        SafaGlyph(SafaIconKind.Play, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    if (isCurrent) {
+                        SafaGlyph(
+                            if (engineState.isPlaying) SafaIconKind.Eq else SafaIconKind.Play,
+                            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary
+                        )
                         Spacer(Modifier.width(8.dp))
                     }
                     Column(Modifier.weight(1f)) {
@@ -840,9 +871,53 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (!isCurrent) {
+                        // نقل لأعلى/لأسفل + إزالة من الطابور (إدارة كاملة للطابور)
+                        Box(
+                            Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .clickable(enabled = index > 0) {
+                                    vm.engine.moveInQueue(t.id, -1)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SafaGlyph(
+                                SafaIconKind.ChevronUp, Modifier.size(19.dp),
+                                tint = if (index > 0) Color.White.copy(alpha = 0.85f)
+                                else Color.White.copy(alpha = 0.25f)
+                            )
+                        }
+                        Box(
+                            Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .clickable(enabled = index < queue.lastIndex) {
+                                    vm.engine.moveInQueue(t.id, 1)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SafaGlyph(
+                                SafaIconKind.ChevronDown, Modifier.size(19.dp),
+                                tint = if (index < queue.lastIndex) Color.White.copy(alpha = 0.85f)
+                                else Color.White.copy(alpha = 0.25f)
+                            )
+                        }
+                        Box(
+                            Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .clickable { vm.engine.removeFromQueue(t.id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SafaGlyph(
+                                SafaIconKind.Close, Modifier.size(18.dp),
+                                tint = Color(0xFFFF8A80)
+                            )
+                        }
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "دوّس على أي أغنية عشان تشتغل فوراً — الأسهم بتنقلها في الطابور والـ × بتشيلها.",
+            fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f)
+        )
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -850,7 +925,9 @@ private fun QueueSheet(vm: PlayerViewModel, currentTrackId: Long, onPlay: (Long)
 @Composable
 private fun SleepTimerDialog(
     activeRemainingMs: Long,
+    afterTrackActive: Boolean = false,
     onPick: (Int) -> Unit,
+    onPickAfterTrack: () -> Unit = {},
     onCancelTimer: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -862,10 +939,37 @@ private fun SleepTimerDialog(
             Column {
                 val active = activeRemainingMs > 0
                 Text(
-                    if (active) "المؤقّت شغال — فاضل ${formatSleep(activeRemainingMs)}\nوالصوت هيوطى تدريجياً وبعدين يقف."
-                    else "اختار بعد قد ايه الصوت يقف بالتلاشي — مثالي قبل النوم من غير ما الأغنية تقطع فجأة.",
+                    when {
+                        afterTrackActive -> "المؤقّت مضبوط يوقف التشغيل مع انتهاء الأغنية الحالية."
+                        active -> "المؤقّت شغال — فاضل ${formatSleep(activeRemainingMs)}\nوالصوت هيوطى تدريجياً وبعدين يقف."
+                        else -> "اختار بعد قد ايه الصوت يقف بالتلاشي — مثالي قبل النوم من غير ما الأغنية تقطع فجأة."
+                    },
                     fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f)
                 )
+                Spacer(Modifier.height(12.dp))
+                // خيار «بعد الأغنية دي» — ستوب عند نهاية الأغنية الحالية
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (afterTrackActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.background.copy(alpha = LocalSurfaceAlpha.current * (0.6f))
+                        )
+                        .border(
+                            1.dp,
+                            if (afterTrackActive) MaterialTheme.colorScheme.primary
+                            else Color.White.copy(alpha = 0.15f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onPickAfterTrack() }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (afterTrackActive) "هيقف بعد الأغنية الحالية" else "بعد نهاية الأغنية دي",
+                        fontSize = 15.sp, fontWeight = FontWeight.Black,
+                        color = if (afterTrackActive) MaterialTheme.colorScheme.onPrimary else Color.White
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.fillMaxWidth(),
@@ -884,7 +988,7 @@ private fun SleepTimerDialog(
                         SleepChip("$m د", active = false) { onPick(m) }
                     }
                 }
-                if (active) {
+                if (active || afterTrackActive) {
                     Spacer(Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = onCancelTimer,

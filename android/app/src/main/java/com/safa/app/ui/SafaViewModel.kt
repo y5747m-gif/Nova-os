@@ -153,12 +153,16 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
         }
         try {
             val lite = LiteSeparator(app)
-            if (!lite.modelAvailable()) {
-                throw LiteSeparator.LiteException(
-                    "نموذج الفصل على الجهاز غير متاح في هذه النسخة."
-                )
+            var lastPct = -1
+            val res = lite.separate(sel.uri, sel.durationSec) { frac ->
+                val pct = (frac.coerceIn(0f, 1f) * 100).toInt()
+                if (pct != lastPct) {
+                    lastPct = pct
+                    _state.update {
+                        it.copy(liteProgressText = "بنفصل على جهازك… $pct٪")
+                    }
+                }
             }
-            val res = lite.separate(sel.uri, sel.durationSec)
             val dir = HistoryStore.resultsDir(app)
             val stamp = System.currentTimeMillis()
             val vocalsFile = File(dir, "lite_vocals_$stamp.wav").also {
@@ -172,7 +176,7 @@ class SafaViewModel(application: Application) : AndroidViewModel(application) {
                 title = sel.title,
                 durationSec = sel.durationSec,
                 createdAt = stamp,
-                engine = "lite-mdx",
+                engine = if (res.engineKind == "mdx") "lite-mdx" else "lite-dsp",
                 vocalsPath = vocalsFile.absolutePath,
                 musicPath = musicFile.absolutePath,
                 isLite = true

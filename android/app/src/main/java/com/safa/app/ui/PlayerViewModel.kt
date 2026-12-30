@@ -53,7 +53,16 @@ data class PlayerUiState(
     /** بيزيد عند تغيير صورة الخلفية — عشان طبقة الخلفية تعيد الفك */
     val wallpaperVersion: Int = 0,
     /** بيزيد كل مرة تتغير كلمات أغنية — عشان الواجهة تعيد التحميل */
-    val lyricsVersion: Int = 0
+    val lyricsVersion: Int = 0,
+    /** إبقاء الشاشة مضيئة أثناء التشغيل في شاشة المشغّل */
+    val keepScreenOn: Boolean = false
+)
+
+/** مجلد على الجهاز فيه أغاني (لتصفح المكتبة بالمجلدات). */
+data class FolderInfo(
+    val path: String,
+    val name: String,
+    val tracks: List<MusicTrack>
 )
 
 /**
@@ -87,7 +96,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             themeId = PlayerStore.loadThemeId(app),
             wallpaperDim = PlayerStore.loadWallpaperDim(app),
             wallpaperBlur = PlayerStore.loadWallpaperBlur(app),
-            surfaceAlpha = PlayerStore.loadSurfaceAlpha(app)
+            surfaceAlpha = PlayerStore.loadSurfaceAlpha(app),
+            keepScreenOn = PlayerStore.loadKeepScreenOn(app)
         )
     )
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -438,6 +448,120 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         PlayerStore.saveLyrics(app, trackId, lrcText)
         _uiState.update { it.copy(lyricsVersion = it.lyricsVersion + 1) }
     }
+
+    // ----------------------------------------------------------------------
+    // المجلدات على الجهاز (تصفح بالمجلد — ميزة المشغّلات المدفوعة)
+    // ----------------------------------------------------------------------
+    fun foldersResolved(): List<FolderInfo> {
+        val groups = _uiState.value.tracks.groupBy { t ->
+            t.path?.substringBeforeLast('/', "")?.ifBlank { "" } ?: ""
+        }
+        return groups.map { (dir, ts) ->
+            FolderInfo(
+                path = dir,
+                name = dir.substringAfterLast('/').ifBlank { "أغاني الجهاز" },
+                tracks = ts.sortedBy { it.title.lowercase() }
+            )
+        }.sortedByDescending { it.tracks.size }
+    }
+
+    // ----------------------------------------------------------------------
+    // راديو «أغاني زي دي» — نفس الفنان والألبوم والأكثر تشغيلاً
+    // ----------------------------------------------------------------------
+    fun similarTo(track: MusicTrack, limit: Int = 25): List<MusicTrack> {
+        val all = _uiState.value.tracks
+        val sameArtist = all.filter { it.id != track.id && it.artist == track.artist }
+            .shuffled().take(12)
+        val sameAlbum = all.filter {
+            it.id != track.id && it.album.isNotBlank() && it.album == track.album
+        }.shuffled().take(8)
+        val topPlayed = mostPlayedResolved(30)
+        val out = mutableListOf(track)
+        (sameArtist + sameAlbum + topPlayed).forEach { t ->
+            if (out.none { it.id == t.id }) out += t
+        }
+        return out.take(limit)
+    }
+
+    fun playSimilar(track: MusicTrack) {
+        val queue = similarTo(track)
+        if (queue.isNotEmpty()) engineRef.setQueue(queue, track.id, autoplay = true)
+    }
+
+    // ----------------------------------------------------------------------
+    // النسخ الاحتياطي (تصدير/استعادة كل بيانات المشغّل)
+    // ----------------------------------------------------------------------
+    fun exportBackupTo(uri: Uri, onDone: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val json = PlayerStore.exportBackup(app)
+                val ok = app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    true
+                } ?: false
+                if (ok) "اتصدّرت النسخة الاحتياطية بنجاح" else "مقدرتش أكتب الملف — جرّب مكان تاني"
+            } catch (_: Exception) {
+                "مقدرتش أصدّر النسخة — جرّب من جديد"
+            }
+            withContext(Dispatchers.Main) { onDone(msg) }
+        }
+    }
+
+    fun importBackupFrom(uri: Uri, onDone: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val text = app.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().toString(Charsets.UTF_8)
+                } ?: ""
+                val result = if (text.isBlank()) -1 else PlayerStore.importBackup(app, text)
+                if (result >= 0) {
+                    refreshFromStore()
+                    "اتاستعدت النسخة بنجاح — أهلاً ببياناتك من جديد"
+                } else {
+                    "الملف ده مش نسخة احتياطية صالحة من Sound ASO"
+                }
+            } catch (_: Exception) {
+                "مقدرتش أقرأ الملف — اتأكد إنه نسخة احتياطية صحيحة"
+            }
+            withContext(Dispatchers.Main) { onDone(msg) }
+        }
+    }
+
+    /** إعادة تحميل كل الحالة من التخزين (بعد استعادة نسخة احتياطية). */
+    private fun refreshFromStore() {
+        val eq = PlayerStore.loadEq(app)
+        engineRef.applyEq(eq)
+        engineRef.setRepeatMode(PlayerStore.loadRepeatMode(app))
+        engineRef.setShuffle(PlayerStore.loadShuffle(app))
+        engineRef.setSpeed(PlayerStore.loadSpeed(app))
+        engineRef.setCrossfade(
+            PlayerStore.loadCrossfade(app),
+            PlayerStore.loadCrossfadeSec(app)
+        )
+        _uiState.update {
+            it.copy(
+                favorites = PlayerStore.loadFavorites(app),
+                playlists = PlayerStore.loadPlaylists(app),
+                recents = PlayerStore.loadRecents(app),
+                playCounts = PlayerStore.playCounts(app),
+                eq = eq,
+                wallpaperMode = PlayerStore.loadWallpaper(app),
+                themeId = PlayerStore.loadThemeId(app),
+                wallpaperDim = PlayerStore.loadWallpaperDim(app),
+                wallpaperBlur = PlayerStore.loadWallpaperBlur(app),
+                surfaceAlpha = PlayerStore.loadSurfaceAlpha(app),
+                keepScreenOn = PlayerStore.loadKeepScreenOn(app),
+                lyricsVersion = it.lyricsVersion + 1
+            )
+        }
+    }
+
+    fun setKeepScreenOn(on: Boolean) {
+        PlayerStore.saveKeepScreenOn(app, on)
+        _uiState.update { it.copy(keepScreenOn = on) }
+    }
+
+    fun setCrossfade(on: Boolean, sec: Int) = engineRef.setCrossfade(on, sec)
 
     // ----------------------------------------------------------------------
     // اختصارات للمحرك
