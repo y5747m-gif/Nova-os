@@ -5,6 +5,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -324,6 +329,8 @@ fun PlaylistDetailScreen(
     val tracks = playlist?.let { vm.playlistTracks(it) } ?: emptyList()
 
     TrackListScaffold(
+
+        vm = vm,
         title = playlist?.name ?: "قائمة التشغيل",
         subtitle = if (playlist != null) {
             "${tracks.size} أغنية" +
@@ -378,6 +385,7 @@ fun CollectionScreen(
             )
         } else {
             TrackListScaffold(
+                vm = vm,
                 title = openFolder.name,
                 subtitle = "${openFolder.tracks.size} أغنية في المجلد ده",
                 tracks = openFolder.tracks,
@@ -420,6 +428,8 @@ fun CollectionScreen(
     }
 
     TrackListScaffold(
+
+        vm = vm,
         title = title,
         subtitle = subtitle,
         tracks = tracks,
@@ -537,6 +547,7 @@ private fun FoldersListScreen(
 
 @Composable
 private fun TrackListScaffold(
+    vm: PlayerViewModel,
     title: String,
     subtitle: String,
     tracks: List<MusicTrack>,
@@ -547,6 +558,12 @@ private fun TrackListScaffold(
     trailingFor: @Composable (MusicTrack) -> Unit,
     playsOf: (MusicTrack) -> Int
 ) {
+    val uiState by vm.uiState.collectAsState()
+    val selection = uiState.selectedIds
+    // الأغاني الظاهرة هنا — عشان «تحديد الكل» في شريط الإجراءات
+    val visibleIds = tracks.map { it.id }
+    LaunchedEffect(visibleIds) { vm.setSelectionScope(visibleIds) }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -604,7 +621,13 @@ private fun TrackListScaffold(
                     SimpleTrackRow(
                         track = track,
                         plays = playsOf(track),
-                        onClick = { onTrackClick(track) },
+                        selected = track.id in selection,
+                        selectionMode = selection.isNotEmpty(),
+                        onClick = {
+                            if (selection.isNotEmpty()) vm.toggleSelected(track.id)
+                            else onTrackClick(track)
+                        },
+                        onLongPress = { vm.startSelection(track.id) },
                         trailing = { trailingFor(track) }
                     )
                 }
@@ -613,20 +636,39 @@ private fun TrackListScaffold(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SimpleTrackRow(
     track: MusicTrack,
     plays: Int,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
     onClick: () -> Unit,
+    onLongPress: () -> Unit = {},
     trailing: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val thumb by produceState<Bitmap?>(initialValue = null, track.id) {
         value = withContext(Dispatchers.IO) { MusicLibrary.thumbnail(context, track, 144) }
     }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.85f))),
+        modifier = Modifier.fillMaxWidth()
+            .then(
+                if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), RoundedCornerShape(18.dp))
+                else Modifier
+            )
+            .combinedClickable(
+                onClick = { onClick() },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                }
+            ),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.85f))
+        ),
         shape = RoundedCornerShape(18.dp)
     ) {
         Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -661,7 +703,7 @@ private fun SimpleTrackRow(
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            trailing()
+            if (selectionMode) SelectionDot(selected) else trailing()
         }
     }
 }

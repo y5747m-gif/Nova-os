@@ -145,6 +145,41 @@ object PlayerStore {
         return updated
     }
 
+    /** إضافة عدة أغاني لقائمة تشغيل دفعة واحدة (التحديد المتعدد). */
+    fun addToPlaylist(context: Context, playlistId: String, trackIds: Collection<Long>): List<Playlist> {
+        val updated = loadPlaylists(context).map { p ->
+            if (p.id == playlistId) {
+                val merged = LinkedHashSet(p.trackIds)
+                merged.addAll(trackIds)
+                p.copy(trackIds = merged.toList())
+            } else p
+        }
+        savePlaylists(context, updated)
+        return updated
+    }
+
+    /** تنظيف كل بيانات التطبيق المرتبطة بأغاني اتحذفت من الجهاز. */
+    fun removeTracks(context: Context, ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        saveFavorites(context, loadFavorites(context) - ids)
+        savePlaylists(context, loadPlaylists(context).map { p ->
+            p.copy(trackIds = p.trackIds.filter { it !in ids })
+        })
+        val editor = prefs(context).edit()
+        val counts = playCounts(context).toMutableMap()
+        ids.forEach { id ->
+            counts.remove(id)
+            editor.remove("lyrics_$id")
+        }
+        val countsObj = JSONObject()
+        counts.forEach { (k, v) -> countsObj.put(k.toString(), v) }
+        editor.putString("play_counts", countsObj.toString())
+        val recents = JSONArray()
+        loadRecents(context).filter { it !in ids }.forEach { recents.put(it) }
+        editor.putString("recents", recents.toString())
+        editor.apply()
+    }
+
     // ----------------------------------------------------------------------
     // عدادات التشغيل والأخيرة
     // ----------------------------------------------------------------------

@@ -128,6 +128,7 @@ import com.safa.app.ui.SafaTheme
 import com.safa.app.ui.CollectionScreen
 import com.safa.app.ui.MusicLibraryScreen
 import com.safa.app.ui.MiniPlayerBar
+import com.safa.app.ui.SelectionActionBar
 import com.safa.app.ui.SettingsScreen
 import com.safa.app.ui.SafaGlyph
 import com.safa.app.ui.SafaIconKind
@@ -310,6 +311,10 @@ private fun SafaRoot(sharedUri: Uri?) {
         },
         bottomBar = {
             Column {
+            // تحديد متعدد (ضغطة مطوّلة): شريط الإجراءات بيحل محل المشغّل والتنقل
+            if (playerUi.selectedIds.isNotEmpty()) {
+                SelectionActionBar(playerVm)
+            } else {
             // المشغّل المصغّر: يظهر فوق شريط التنقل لما فيه أغنية محمّلة
             val currentTrack = playerUi.tracks.firstOrNull { it.id == playerEngineState.currentTrackId }
             if (currentTrack != null && route != Route.NOW_PLAYING) {
@@ -371,6 +376,7 @@ private fun SafaRoot(sharedUri: Uri?) {
                         unselectedTextColor = Color.White.copy(alpha = 0.6f)
                     )
                 )
+            }
             }
             }
         },

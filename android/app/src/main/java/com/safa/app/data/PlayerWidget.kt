@@ -85,7 +85,7 @@ class PlayerWidget : AppWidgetProvider() {
             scope.launch {
                 val bmp = try {
                     PlayerNotifier.cachedArt.takeIf { PlayerNotifier.cachedArtKey == artKey }
-                        ?: MusicLibrary.thumbnail(appContext, track, 256)
+                        ?: ArtworkLoader.load(appContext, track, 256)?.let { ArtworkLoader.rounded(it, 28f) }
                 } catch (_: Exception) {
                     null
                 }

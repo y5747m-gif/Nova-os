@@ -8,6 +8,10 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- حذف الأغاني من الجهاز: أندرويد 8–9 بس (أحدث الإصدارات بتاخد موافقة المستخدم من نافذة النظام) -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- إشعار «خلصنا فصل الأغنية» + إشعار المشغّل الثابت -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
