@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.widget.RemoteViews
 import com.safa.app.MainActivity
 import com.safa.app.R
@@ -34,58 +35,89 @@ class PlayerWidget : AppWidgetProvider() {
     companion object {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        /** آخر حالة اتنشرت في الويدجت — عشان ما نعيدش النشر على الفاضي. */
+        /** الغلاف محفوظ في الويدجت عشان تغيير تشغيل/إيقاف ما يمسحش الصورة. */
         @Volatile
-        private var lastKey: String? = null
+        private var cachedArt: Bitmap? = null
+
+        @Volatile
+        private var cachedArtKey: String? = null
+
+        /** منع تحميل نفس الغلاف أكثر من مرة في نفس الوقت. */
+        @Volatile
+        private var artRequestKey: String? = null
 
         /** يحدّث كل نسخ الويدجت المثبتة على الشاشة الرئيسية بالحالة الحالية. */
         fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
+            val appContext = context.applicationContext
+            val manager = AppWidgetManager.getInstance(appContext)
             val ids = manager.getAppWidgetIds(
-                ComponentName(context, PlayerWidget::class.java)
+                ComponentName(appContext, PlayerWidget::class.java)
             )
             if (ids.isEmpty()) return
 
             val engine = PlayerBus.engine ?: PlayerHolder.engine
             val track = engine?.currentTrack()
             val playing = engine?.player?.isPlaying ?: false
-            val key = "${track?.id ?: -1}:$playing"
+            val artKey = track?.id?.toString()
+            val artwork = if (artKey != null && artKey == cachedArtKey) cachedArt else null
+            val views = buildViews(
+                appContext,
+                track?.title ?: "Sound ASO",
+                track?.artist ?: "مشغل موسيقى • صَفا",
+                playing,
+                artwork
+            )
+            try {
+                manager.updateAppWidget(ids, views)
+            } catch (_: Exception) { /* الويدجت اتشال من الشاشة */ }
 
-            val views = buildViews(context, engine?.let { track?.title } ?: "Sound ASO",
-                engine?.let { track?.artist } ?: "مشغل موسيقى • صَفا", playing)
-            manager.updateAppWidget(ids, views)
+            if (track == null || artKey == null) {
+                cachedArt = null
+                cachedArtKey = null
+                artRequestKey = null
+                return
+            }
+            if (artKey == artRequestKey) return
 
-            // تحميل الغلاف في الخلفية ثم إعادة النشر مرة واحدة (لو لسه نفس الأغنية)
-            if (track != null && "$key:art" != lastKey) {
-                lastKey = "$key:art"
-                val trackId = track.id
-                scope.launch {
-                    val bmp = try {
-                        MusicLibrary.thumbnail(context.applicationContext, track, 256)
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (bmp != null) {
-                        val stillCurrent = (PlayerBus.engine ?: PlayerHolder.engine)
-                            ?.currentTrack()?.id == trackId
-                        if (stillCurrent) {
-                            withContext(Dispatchers.Main) {
-                                val v = buildViews(
-                                    context,
-                                    track.title.ifBlank { "Sound ASO" },
-                                    track.artist,
-                                    (PlayerBus.engine ?: PlayerHolder.engine)?.player?.isPlaying ?: false
-                                )
-                                v.setImageViewBitmap(R.id.widget_art, bmp)
-                                try {
-                                    manager.updateAppWidget(ids, v)
-                                } catch (_: Exception) { /* الويدجت اتشال */ }
-                            }
-                        }
+            // تحميل الغلاف في الخلفية ثم إعادة النشر مرة واحدة لو لسه نفس الأغنية.
+            artRequestKey = artKey
+            val trackId = track.id
+            scope.launch {
+                val bmp = try {
+                    PlayerNotifier.cachedArt.takeIf { PlayerNotifier.cachedArtKey == artKey }
+                        ?: MusicLibrary.thumbnail(appContext, track, 256)
+                } catch (_: Exception) {
+                    null
+                }
+                if (bmp == null) {
+                    if (artRequestKey == artKey) artRequestKey = null
+                    return@launch
+                }
+                if (artRequestKey != artKey) return@launch
+                cachedArt = bmp
+                cachedArtKey = artKey
+                // نشاركه مع إشعار المشغّل عشان ما نقرأ الغلاف مرتين.
+                PlayerNotifier.cachedArt = bmp
+                PlayerNotifier.cachedArtKey = artKey
+
+                withContext(Dispatchers.Main) {
+                    if (artRequestKey != artKey) return@withContext
+                    val currentEngine = PlayerBus.engine ?: PlayerHolder.engine
+                    val currentTrack = currentEngine?.currentTrack()
+                    if (currentTrack != null && currentTrack.id == trackId) {
+                        val currentPlaying = currentEngine?.player?.isPlaying ?: false
+                        val currentViews = buildViews(
+                            appContext,
+                            currentTrack.title.ifBlank { "Sound ASO" },
+                            currentTrack.artist,
+                            currentPlaying,
+                            bmp
+                        )
+                        try {
+                            manager.updateAppWidget(ids, currentViews)
+                        } catch (_: Exception) { /* الويدجت اتشال */ }
                     }
                 }
-            } else if (track == null) {
-                lastKey = key
             }
         }
 
@@ -93,7 +125,8 @@ class PlayerWidget : AppWidgetProvider() {
             context: Context,
             title: String,
             artist: String,
-            playing: Boolean
+            playing: Boolean,
+            artwork: Bitmap? = null
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_player)
             views.setTextViewText(R.id.widget_title, title.ifBlank { "Sound ASO" })
@@ -101,6 +134,11 @@ class PlayerWidget : AppWidgetProvider() {
                 R.id.widget_artist,
                 artist.ifBlank { "مشغل موسيقى • صَفا" }
             )
+            if (artwork != null) {
+                views.setImageViewBitmap(R.id.widget_art, artwork)
+            } else {
+                views.setImageViewResource(R.id.widget_art, R.drawable.ic_stat_safa)
+            }
             views.setImageViewResource(
                 R.id.widget_play,
                 if (playing) R.drawable.ic_stat_pause else R.drawable.ic_stat_play
@@ -117,6 +155,7 @@ class PlayerWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_prev, broadcast(11, PlayerBus.ACTION_PREVIOUS))
             views.setOnClickPendingIntent(R.id.widget_play, broadcast(12, PlayerBus.ACTION_PLAY_PAUSE))
             views.setOnClickPendingIntent(R.id.widget_next, broadcast(13, PlayerBus.ACTION_NEXT))
+            views.setOnClickPendingIntent(R.id.widget_stop, broadcast(14, PlayerBus.ACTION_STOP))
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

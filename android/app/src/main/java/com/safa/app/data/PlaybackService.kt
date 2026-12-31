@@ -1,5 +1,6 @@
 package com.safa.app.data
 
+import android.app.PendingIntent
 import android.app.Service
 import android.content.ContentUris
 import android.content.Context
@@ -11,9 +12,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
-import android.provider.MediaStore
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Size
 import androidx.core.content.ContextCompat
+import com.safa.app.MainActivity
 import com.safa.app.ui.PlayerHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,16 +34,21 @@ import kotlinx.coroutines.withContext
  * حتى والتطبيق مقفول أو الشاشة مطفية — زي المشغّلات المدفوعة بالظبط.
  *
  * المحرك (PlayerEngine) بيكلّم [update] مع كل تغيير حالة، و[stop] لما
- * القائمة تخلص أو المستخدم يدوس «إيقاف» في الإشعار.
+ * القائمة تخلص أو المستخدم يدوس «إيقاف» في الإشعار. الخدمة بتشيل كمان
+ * MediaSessionCompat عشان لوحة التحكم تظهر على شاشة القفل وأزرار النظام.
  */
 class PlaybackService : Service() {
 
     companion object {
         private const val EXTRA_TITLE = "extra_title"
         private const val EXTRA_ARTIST = "extra_artist"
+        private const val EXTRA_ALBUM = "extra_album"
         private const val EXTRA_PLAYING = "extra_playing"
         private const val EXTRA_TRACK_ID = "extra_track_id"
         private const val EXTRA_ALBUM_ID = "extra_album_id"
+        private const val EXTRA_DURATION_MS = "extra_duration_ms"
+        private const val EXTRA_POSITION_MS = "extra_position_ms"
+        private const val EXTRA_URI = "extra_uri"
 
         @Volatile
         private var running = false
@@ -52,12 +61,20 @@ class PlaybackService : Service() {
          * مع التغيير الجاي، والتطبيق في المقدمة بيضمن البدء.
          */
         fun update(context: Context, track: MusicTrack, playing: Boolean) {
+            val engine = PlayerBus.engine ?: PlayerHolder.engine
+            val position = engine?.state?.value
+                ?.takeIf { it.currentTrackId == track.id }
+                ?.positionMs ?: 0L
             val intent = Intent(context, PlaybackService::class.java).apply {
                 putExtra(EXTRA_TITLE, track.title)
                 putExtra(EXTRA_ARTIST, track.artist)
+                putExtra(EXTRA_ALBUM, track.album)
                 putExtra(EXTRA_PLAYING, playing)
                 putExtra(EXTRA_TRACK_ID, track.id)
                 putExtra(EXTRA_ALBUM_ID, track.albumId)
+                putExtra(EXTRA_DURATION_MS, track.durationMs)
+                putExtra(EXTRA_POSITION_MS, position)
+                putExtra(EXTRA_URI, track.uri.toString())
             }
             try {
                 if (!running) {
@@ -80,12 +97,71 @@ class PlaybackService : Service() {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var mediaSession: MediaSessionCompat
     private var lastTitle: String = ""
     private var lastArtist: String = ""
+    private var lastAlbum: String = ""
     private var lastPlaying: Boolean = true
     private var lastTrackId: Long = -1L
+    private var lastAlbumId: Long = -1L
+    private var lastDurationMs: Long = 0L
+    private var lastPositionMs: Long = 0L
+    private var lastUri: String? = null
     private var lastArtKey: String? = null
     @Volatile private var destroyed = false
+
+    override fun onCreate() {
+        super.onCreate()
+        mediaSession = MediaSessionCompat(this, "SoundASO_Playback").apply {
+            setFlags(
+                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
+            )
+            val openIntent = Intent(this@PlaybackService, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            setSessionActivity(
+                PendingIntent.getActivity(
+                    this@PlaybackService,
+                    7,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() {
+                    playerEngine().play()
+                }
+
+                override fun onPause() {
+                    playerEngine().pause()
+                }
+
+                override fun onSkipToNext() {
+                    playerEngine().next()
+                }
+
+                override fun onSkipToPrevious() {
+                    playerEngine().previous()
+                }
+
+                override fun onSeekTo(position: Long) {
+                    val engine = playerEngine()
+                    engine.seekTo(position)
+                    lastPositionMs = position.coerceAtLeast(0L)
+                    updateMediaSession(currentArtwork())
+                }
+
+                override fun onStop() {
+                    PlayerBus.dispatch(this@PlaybackService, PlayerBus.ACTION_STOP)
+                }
+            })
+            isActive = true
+        }
+    }
+
+    private fun playerEngine() =
+        PlayerBus.engine ?: PlayerHolder.engine ?: PlayerHolder.init(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -100,36 +176,58 @@ class PlaybackService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            lastTitle = track.title
-            lastArtist = track.artist
-            lastPlaying = engine.player.isPlaying
-            lastTrackId = track.id
-            postForeground(track.albumId)
+            applyTrack(track, engine.player.isPlaying)
+            postForeground()
             maybeLoadArtwork(track.id, track.albumId)
             return START_STICKY
         }
 
         lastTitle = title
         lastArtist = intent.getStringExtra(EXTRA_ARTIST) ?: ""
+        lastAlbum = intent.getStringExtra(EXTRA_ALBUM) ?: ""
         lastPlaying = intent.getBooleanExtra(EXTRA_PLAYING, true)
         lastTrackId = intent.getLongExtra(EXTRA_TRACK_ID, -1L)
-        val albumId = intent.getLongExtra(EXTRA_ALBUM_ID, -1L)
+        lastAlbumId = intent.getLongExtra(EXTRA_ALBUM_ID, -1L)
+        lastDurationMs = intent.getLongExtra(EXTRA_DURATION_MS, 0L)
+        lastPositionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L).coerceAtLeast(0L)
+        lastUri = intent.getStringExtra(EXTRA_URI)
 
-        postForeground(albumId)
-        maybeLoadArtwork(lastTrackId, albumId)
+        postForeground()
+        maybeLoadArtwork(lastTrackId, lastAlbumId)
         return START_STICKY
     }
 
-    /** ينشر الإشعار الحالي كإشعار أمامي (مع الغلاف المحفوظ لو متطابق). */
-    private fun postForeground(albumId: Long) {
+    private fun applyTrack(track: MusicTrack, playing: Boolean) {
+        lastTitle = track.title
+        lastArtist = track.artist
+        lastAlbum = track.album
+        lastPlaying = playing
+        lastTrackId = track.id
+        lastAlbumId = track.albumId
+        lastDurationMs = track.durationMs
+        lastUri = track.uri.toString()
+        lastPositionMs = (PlayerBus.engine ?: PlayerHolder.engine)?.state?.value
+            ?.takeIf { it.currentTrackId == track.id }
+            ?.positionMs ?: 0L
+    }
+
+    /** آخر غلاف محفوظ للخدمة الحالية، لو لسه بيمثل نفس الأغنية. */
+    private fun currentArtwork(): Bitmap? {
         val key = lastTrackId.toString()
-        val artwork = PlayerNotifier.cachedArt.takeIf { PlayerNotifier.cachedArtKey == key }
+        return PlayerNotifier.cachedArt.takeIf { PlayerNotifier.cachedArtKey == key }
+    }
+
+    /** ينشر الإشعار الحالي كإشعار أمامي (مع الغلاف المحفوظ لو متطابق). */
+    private fun postForeground() {
+        val artwork = currentArtwork()
+        updateMediaSession(artwork)
         val notification = PlayerNotifier.build(
             context = this,
             title = lastTitle,
             artist = lastArtist,
             playing = lastPlaying,
-            artwork = artwork
+            artwork = artwork,
+            sessionToken = if (::mediaSession.isInitialized) mediaSession.sessionToken else null
         )
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -146,8 +244,54 @@ class PlaybackService : Service() {
                 startForeground(PlayerNotifier.NOTIFICATION_ID, notification)
             } catch (_: Exception) { /* الإشعارات مقفولة من النظام */ }
         }
-        // albumId مش مستخدم هنا مباشرة — الغلاف بيتحمّل في maybeLoadArtwork
-        albumId.hashCode()
+    }
+
+    /**
+     * بيغذي MediaSession بالعنوان والفنان والغلاف والمدة وحالة التشغيل.
+     * ده بيخلّي شاشة القفل وأزرار البلوتوث تعرف الأغنية اللي بتشتغل فعلياً.
+     */
+    private fun updateMediaSession(artwork: Bitmap?) {
+        if (!::mediaSession.isInitialized) return
+        val engineState = (PlayerBus.engine ?: PlayerHolder.engine)?.state?.value
+        val currentState = engineState?.takeIf { it.currentTrackId == lastTrackId }
+        val position = currentState?.positionMs?.coerceAtLeast(0L) ?: lastPositionMs
+        val duration = currentState?.durationMs?.takeIf { it > 0L } ?: lastDurationMs
+        lastPositionMs = position
+
+        val metadataBuilder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, lastTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, lastArtist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, lastAlbum)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, lastUri.orEmpty())
+        if (artwork != null) {
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork)
+        }
+
+        val actions = PlaybackStateCompat.ACTION_PLAY_PAUSE or
+            PlaybackStateCompat.ACTION_PLAY or
+            PlaybackStateCompat.ACTION_PAUSE or
+            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackStateCompat.ACTION_STOP or
+            PlaybackStateCompat.ACTION_SEEK_TO
+        val playbackState = PlaybackStateCompat.Builder()
+            .setActions(actions)
+            .setState(
+                if (lastPlaying) PlaybackStateCompat.STATE_PLAYING
+                else PlaybackStateCompat.STATE_PAUSED,
+                position,
+                1f,
+                SystemClock.elapsedRealtime()
+            )
+            .build()
+
+        try {
+            mediaSession.setMetadata(metadataBuilder.build())
+            mediaSession.setPlaybackState(playbackState)
+        } catch (_: Exception) {
+            // جلسة النظام اختيارية؛ إشعار المشغّل يفضل شغال حتى لو النظام رفضها
+        }
     }
 
     /** تحميل غلاف الألبوم في الخلفية مرة واحدة لكل أغنية ثم إعادة النشر. */
@@ -162,7 +306,7 @@ class PlaybackService : Service() {
                 PlayerNotifier.cachedArtKey = key
                 if (lastTrackId == trackId) {
                     withContext(Dispatchers.Main) {
-                        if (!destroyed) postForeground(albumId)
+                        if (!destroyed) postForeground()
                     }
                 }
             }
@@ -200,6 +344,10 @@ class PlaybackService : Service() {
         destroyed = true
         running = false
         scope.cancel()
+        if (::mediaSession.isInitialized) {
+            mediaSession.isActive = false
+            mediaSession.release()
+        }
         super.onDestroy()
     }
 }
