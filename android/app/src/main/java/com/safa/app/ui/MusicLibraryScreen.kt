@@ -7,6 +7,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,6 +112,9 @@ fun MusicLibraryScreen(
         }
     }
     val tracks = vm.filteredTracks()
+    // الأغاني الظاهرة هنا — عشان «تحديد الكل» في شريط الإجراءات
+    val visibleIds = tracks.map { it.id }
+    LaunchedEffect(visibleIds) { vm.setSelectionScope(visibleIds) }
 
     var showWallpaper by remember { mutableStateOf(false) }
 
@@ -270,6 +278,10 @@ fun MusicLibraryScreen(
                     items(tracks, key = { it.id }) { track ->
                         TrackRow(
                             track = track,
+                            selected = track.id in state.selectedIds,
+                            selectionMode = state.selectedIds.isNotEmpty(),
+                            onToggleSelect = { vm.toggleSelected(track.id) },
+                            onLongPress = { vm.startSelection(track.id) },
                             isCurrent = track.id == engineState.currentTrackId,
                             isPlayingNow = engineState.isPlaying && track.id == engineState.currentTrackId,
                             isFav = state.favorites.contains(track.id),
@@ -376,9 +388,14 @@ private fun GlassIconButton(onClick: () -> Unit, content: @Composable () -> Unit
     ) { content() }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackRow(
     track: MusicTrack,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    onLongPress: () -> Unit = {},
     isCurrent: Boolean,
     isPlayingNow: Boolean,
     isFav: Boolean,
@@ -395,6 +412,7 @@ private fun TrackRow(
     onShare: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -406,13 +424,23 @@ private fun TrackRow(
     Card(
         modifier = Modifier.fillMaxWidth()
             .border(
-                width = if (isCurrent) 1.5.dp else 1.dp,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                width = if (selected || isCurrent) 1.5.dp else 1.dp,
+                color = if (selected || isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(18.dp)
             )
-            .clickable { onPlay() },
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() else onPlay() },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                }
+            ),
         colors = CardDefaults.cardColors(
-            containerColor = if (isCurrent) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.8f))
+            containerColor = when {
+                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                isCurrent -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current * (0.8f))
+            }
         ),
         shape = RoundedCornerShape(18.dp)
     ) {
@@ -457,7 +485,9 @@ private fun TrackRow(
                 SafaGlyph(SafaIconKind.Favorite, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(2.dp))
             }
-            Box {
+            if (selectionMode) {
+                SelectionDot(selected)
+            } else Box {
                 IconButton(onClick = { menuOpen = true }) {
                     SafaGlyph(SafaIconKind.More, Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.85f))
                 }
@@ -574,6 +604,19 @@ private fun TrackRow(
             dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("إلغاء") } },
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
         )
+    }
+}
+
+/** علامة التحديد الدائرية على صف الأغنية في وضع التحديد المتعدد. */
+@Composable
+internal fun SelectionDot(selected: Boolean) {
+    Box(
+        Modifier.size(26.dp).clip(CircleShape)
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) SafaGlyph(SafaIconKind.Check, Modifier.size(16.dp), tint = Color.White)
     }
 }
 

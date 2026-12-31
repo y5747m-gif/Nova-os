@@ -8,11 +8,13 @@ import android.media.ExifInterface
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.safa.app.data.ArtworkLoader
 import com.safa.app.data.EqState
 import com.safa.app.data.MusicLibrary
 import com.safa.app.data.MusicTrack
 import com.safa.app.data.Playlist
 import com.safa.app.data.PlayerStore
+import com.safa.app.data.TrackDeleter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,7 +57,11 @@ data class PlayerUiState(
     /** بيزيد كل مرة تتغير كلمات أغنية — عشان الواجهة تعيد التحميل */
     val lyricsVersion: Int = 0,
     /** إبقاء الشاشة مضيئة أثناء التشغيل في شاشة المشغّل */
-    val keepScreenOn: Boolean = false
+    val keepScreenOn: Boolean = false,
+    /** الأغاني المحددة (ضغطة مطوّلة) */
+    val selectedIds: Set<Long> = emptySet(),
+    /** الأغاني الظاهرة حالياً في الشاشة — عشان زر "تحديد الكل" */
+    val selectionScope: List<Long> = emptyList()
 )
 
 /** مجلد على الجهاز فيه أغاني (لتصفح المكتبة بالمجلدات). */
@@ -552,6 +558,113 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 surfaceAlpha = PlayerStore.loadSurfaceAlpha(app),
                 keepScreenOn = PlayerStore.loadKeepScreenOn(app),
                 lyricsVersion = it.lyricsVersion + 1
+            )
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // التحديد المتعدد (ضغطة مطوّلة على أغنية) والإجراءات الجماعية
+    // ----------------------------------------------------------------------
+    /** الشاشة الحالية بتقول الأغاني الظاهرة فيها (للتحديد الكل). */
+    fun setSelectionScope(ids: List<Long>) {
+        if (_uiState.value.selectionScope != ids) {
+            _uiState.update { it.copy(selectionScope = ids) }
+        }
+    }
+
+    fun startSelection(trackId: Long) =
+        _uiState.update { it.copy(selectedIds = it.selectedIds + trackId) }
+
+    fun toggleSelected(trackId: Long) = _uiState.update {
+        it.copy(selectedIds = if (trackId in it.selectedIds) it.selectedIds - trackId else it.selectedIds + trackId)
+    }
+
+    fun clearSelection() = _uiState.update {
+        if (it.selectedIds.isEmpty()) it else it.copy(selectedIds = emptySet())
+    }
+
+    fun selectAllInScope() = _uiState.update { it.copy(selectedIds = it.selectionScope.toSet()) }
+
+    /** الأغاني المحددة بترتيب المكتبة. */
+    fun selectedTracks(): List<MusicTrack> {
+        val st = _uiState.value
+        return st.tracks.filter { it.id in st.selectedIds }
+    }
+
+    fun favoriteSelected() {
+        val tracks = selectedTracks()
+        if (tracks.isEmpty()) return
+        // لو كلهم مفضلة → نشيلهم كلهم، غير كده نضيف الباقي
+        val allFav = tracks.all { isFavorite(it.id) }
+        tracks.forEach { t ->
+            if (isFavorite(t.id) == allFav) PlayerStore.toggleFavorite(app, t.id)
+        }
+        _uiState.update { it.copy(favorites = PlayerStore.loadFavorites(app)) }
+    }
+
+    /** إضافة المحدد للطابور: playNext=true يحطهم بعد الأغنية الحالية بنفس الترتيب. */
+    fun queueSelected(playNext: Boolean) {
+        val tracks = selectedTracks()
+        val ordered = if (playNext) tracks.asReversed() else tracks
+        ordered.forEach { engineRef.enqueueTrack(it, playNext) }
+    }
+
+    fun addSelectedToPlaylist(playlistId: String) {
+        val ids = _uiState.value.selectedIds.toList()
+        PlayerStore.addToPlaylist(app, playlistId, ids)
+        refreshPlaylists()
+    }
+
+    fun createPlaylistWithSelected(name: String) {
+        val ids = _uiState.value.selectedIds.toList()
+        val created = PlayerStore.createPlaylist(app, name)
+        PlayerStore.addToPlaylist(app, created.id, ids)
+        refreshPlaylists()
+    }
+
+    private var pendingDelete: List<MusicTrack> = emptyList()
+
+    /** يبدأ حذف المحدد من الجهاز. لو رجّع Confirm لازم الواجهة تعرض نافذة النظام. */
+    fun beginDeleteSelected(): TrackDeleter.Outcome {
+        val tracks = selectedTracks()
+        pendingDelete = tracks
+        val outcome = TrackDeleter.start(app, tracks)
+        if (outcome is TrackDeleter.Outcome.Removed) {
+            pendingDelete = emptyList()
+            onTracksRemoved(outcome.ids)
+        } else if (outcome is TrackDeleter.Outcome.NeedsPermission) {
+            pendingDelete = emptyList()
+        }
+        return outcome
+    }
+
+    /** بعد رد المستخدم على نافذة الحذف: بنحسب اللي اتشال فعلاً ونظّف كل حاجة مرتبطة. */
+    fun finishDeleteSelected(): Int {
+        val tracks = pendingDelete
+        pendingDelete = emptyList()
+        if (tracks.isEmpty()) return 0
+        val removed = TrackDeleter.finish(app, tracks)
+        onTracksRemoved(removed)
+        return removed.size
+    }
+
+    /** تنظيف المكتبة والقوائم والمفضلة والطابور والكاش بعد حذف أغاني من الجهاز. */
+    private fun onTracksRemoved(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        ids.forEach { ArtworkLoader.forget(it) }
+        PlayerStore.removeTracks(app, ids)
+        ids.forEach { engineRef.removeFromQueue(it) }
+        val remaining = _uiState.value.tracks.filter { it.id !in ids }
+        byId = remaining.associateBy { it.id }
+        viewModelScope.launch(Dispatchers.IO) { MusicLibrary.saveCache(app, remaining) }
+        _uiState.update {
+            it.copy(
+                tracks = remaining,
+                selectedIds = it.selectedIds - ids,
+                favorites = PlayerStore.loadFavorites(app),
+                playlists = PlayerStore.loadPlaylists(app),
+                recents = PlayerStore.loadRecents(app),
+                playCounts = PlayerStore.playCounts(app)
             )
         }
     }

@@ -3,13 +3,8 @@ package com.safa.app.data
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
-import android.util.LruCache
-import android.util.Size
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,12 +41,6 @@ object MusicLibrary {
 
     private const val PREFS = "safa_music_cache"
     private const val KEY_TRACKS = "tracks_json"
-
-    // ذاكرة مصغّرات: 24MB كحد أقصى
-    private val thumbCache = object : LruCache<String, Bitmap>(24 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int =
-            (value.byteCount / 1024).coerceAtLeast(1)
-    }
 
     /** مسح كامل وسريع لكل أغاني الجهاز. يُستدعى على Dispatchers.IO. */
     fun scan(context: Context): List<MusicTrack> {
@@ -168,50 +157,10 @@ object MusicLibrary {
     // مصغّرات الغلاف (مخزّنة وسريعة)
     // ----------------------------------------------------------------------
     /**
-     * غلاف أغنية بحجم تقريبي. النتائج مخزّنة في الذاكرة حسب الـ [sizePx].
-     * على Android 10+ بيستخدم loadThumbnail السريع؛ أقل من كده بيقرأ الصورة
-     * المدمجة كاحتياطي. يُستدعى في الخلفية.
+     * غلاف أغنية بحجم تقريبي — مصدره الموحّد [ArtworkLoader] (غلاف مدمج +
+     * غلاف ألبوم من MediaStore + كاش)، عشان نفس الصورة تظهر في الواجهة
+     * وإشعار لوحة التحكم والويدجت وشاشة القفل. يُستدعى في الخلفية.
      */
-    fun thumbnail(context: Context, track: MusicTrack, sizePx: Int = 144): Bitmap? {
-        val key = "${track.id}:$sizePx"
-        thumbCache.get(key)?.let { return it }
-
-        val bmp: Bitmap? = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                context.contentResolver.loadThumbnail(
-                    track.uri, Size(sizePx, sizePx), null
-                )
-            } else {
-                loadEmbeddedThumbnail(context, track.uri, sizePx)
-            }
-        } catch (_: Exception) {
-            try {
-                loadEmbeddedThumbnail(context, track.uri, sizePx)
-            } catch (_: Exception) {
-                null
-            }
-        }
-        if (bmp != null) thumbCache.put(key, bmp)
-        return bmp
-    }
-
-    private fun loadEmbeddedThumbnail(context: Context, uri: Uri, sizePx: Int): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(context, uri)
-            val bytes = retriever.embeddedPicture ?: return null
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-            var sample = 1
-            while (opts.outWidth / (sample * 2) >= sizePx && opts.outHeight / (sample * 2) >= sizePx) {
-                sample *= 2
-            }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
-        } catch (_: Exception) {
-            null
-        } finally {
-            try { retriever.release() } catch (_: Exception) {}
-        }
-    }
+    fun thumbnail(context: Context, track: MusicTrack, sizePx: Int = 144): Bitmap? =
+        ArtworkLoader.load(context, track, sizePx)
 }

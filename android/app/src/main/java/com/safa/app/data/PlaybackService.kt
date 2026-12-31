@@ -2,12 +2,10 @@ package com.safa.app.data
 
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -15,7 +13,6 @@ import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
-import android.util.Size
 import androidx.core.content.ContextCompat
 import com.safa.app.MainActivity
 import com.safa.app.ui.PlayerHolder
@@ -108,6 +105,8 @@ class PlaybackService : Service() {
     private var lastPositionMs: Long = 0L
     private var lastUri: String? = null
     private var lastArtKey: String? = null
+    /** الأغنية الحالية كاملة — عشان تحميل الغلاف يقدر يستخدم نفس مصدر الواجهة (ArtworkLoader). */
+    private var lastTrack: MusicTrack? = null
     @Volatile private var destroyed = false
 
     override fun onCreate() {
@@ -178,7 +177,7 @@ class PlaybackService : Service() {
             }
             applyTrack(track, engine.player.isPlaying)
             postForeground()
-            maybeLoadArtwork(track.id, track.albumId)
+            maybeLoadArtwork(track)
             return START_STICKY
         }
 
@@ -191,9 +190,18 @@ class PlaybackService : Service() {
         lastDurationMs = intent.getLongExtra(EXTRA_DURATION_MS, 0L)
         lastPositionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L).coerceAtLeast(0L)
         lastUri = intent.getStringExtra(EXTRA_URI)
+        lastTrack = MusicTrack(
+            id = lastTrackId,
+            title = lastTitle,
+            artist = lastArtist,
+            album = lastAlbum,
+            albumId = lastAlbumId,
+            durationMs = lastDurationMs,
+            uri = Uri.parse(lastUri ?: ""),
+        )
 
         postForeground()
-        maybeLoadArtwork(lastTrackId, lastAlbumId)
+        lastTrack?.let { maybeLoadArtwork(it) }
         return START_STICKY
     }
 
@@ -206,6 +214,7 @@ class PlaybackService : Service() {
         lastAlbumId = track.albumId
         lastDurationMs = track.durationMs
         lastUri = track.uri.toString()
+        lastTrack = track
         lastPositionMs = (PlayerBus.engine ?: PlayerHolder.engine)?.state?.value
             ?.takeIf { it.currentTrackId == track.id }
             ?.positionMs ?: 0L
@@ -263,9 +272,15 @@ class PlaybackService : Service() {
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, lastArtist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, lastAlbum)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, lastUri.orEmpty())
+            // رابط غلاف الألبوم الحقيقي (مش ملف الصوت) عشان شاشة القفل تقدر تحمّله
+            .putString(
+                MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
+                ArtworkLoader.artworkUri(lastAlbumId)?.toString().orEmpty()
+            )
         if (artwork != null) {
+            // نحط الغلاف في الحقلين: أندرويد 13+ شاشة القفل بتقرأ METADATA_KEY_ART
             metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork)
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, artwork)
         }
 
         val actions = PlaybackStateCompat.ACTION_PLAY_PAUSE or
@@ -294,42 +309,30 @@ class PlaybackService : Service() {
         }
     }
 
-    /** تحميل غلاف الألبوم في الخلفية مرة واحدة لكل أغنية ثم إعادة النشر. */
-    private fun maybeLoadArtwork(trackId: Long, albumId: Long) {
-        val key = trackId.toString()
-        if (trackId < 0 || key == lastArtKey) return
+    /**
+     * تحميل غلاف الأغنية في الخلفية مرة واحدة لكل أغنية ثم إعادة النشر.
+     * بيستخدم [ArtworkLoader] (نفس مصدر المشغّل والويدجت): الغلاف المدمج في الملف
+     * ثم غلاف الألبوم — فالإشعار وشاشة القفل بيعرضوا نفس الصورة.
+     */
+    private fun maybeLoadArtwork(track: MusicTrack) {
+        val key = track.id.toString()
+        if (track.id < 0 || key == lastArtKey) return
         lastArtKey = key
         scope.launch {
-            val bmp = loadAlbumArt(albumId)
+            val bmp = try {
+                ArtworkLoader.load(this@PlaybackService, track, 512)
+            } catch (_: Exception) {
+                null
+            }
             if (bmp != null && !destroyed) {
                 PlayerNotifier.cachedArt = bmp
                 PlayerNotifier.cachedArtKey = key
-                if (lastTrackId == trackId) {
+                if (lastTrackId == track.id) {
                     withContext(Dispatchers.Main) {
                         if (!destroyed) postForeground()
                     }
                 }
             }
-        }
-    }
-
-    /** غلاف الألبوم من MediaStore بحجم إشعار (~512px) — سريع ومخزّن من النظام. */
-    private fun loadAlbumArt(albumId: Long): Bitmap? {
-        if (albumId <= 0) return null
-        val uri: Uri = ContentUris.withAppendedId(
-            Uri.parse("content://media/external/audio/albumart"), albumId
-        )
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                contentResolver.loadThumbnail(uri, Size(512, 512), null)
-            } else {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-            }
-        } catch (_: Exception) {
-            null
         }
     }
 
