@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
+import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
+import androidx.media.app.NotificationCompat.MediaStyle
 import com.safa.app.MainActivity
 import com.safa.app.R
 import com.safa.app.ui.PlayerEngine
@@ -27,22 +29,29 @@ object PlayerBus {
 
     @Volatile
     var engine: PlayerEngine? = null
+
+    /**
+     * نفس مسار الأوامر بيخدم أزرار الإشعار والويدجت ولوحة شاشة القفل.
+     * لو التطبيق بدأ من broadcast من غير الواجهة، بننشئ المحرك بدل ما الأزرار
+     * تتجاهل اللمسة.
+     */
+    fun dispatch(context: Context, action: String?) {
+        val engine = engine ?: PlayerHolder.engine ?: PlayerHolder.init(context)
+        when (action) {
+            ACTION_PLAY_PAUSE -> engine.togglePlayPause()
+            ACTION_NEXT -> engine.next()
+            ACTION_PREVIOUS -> engine.previous()
+            ACTION_STOP -> {
+                // الإيقاف الكامل بيمنع أحداث المحرك المتأخرة من إعادة الإشعار
+                engine.stopPlayback()
+            }
+        }
+    }
 }
 
 class MediaActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val engine = PlayerBus.engine ?: PlayerHolder.engine ?: return
-        when (intent.action) {
-            PlayerBus.ACTION_PLAY_PAUSE -> engine.togglePlayPause()
-            PlayerBus.ACTION_NEXT -> engine.next()
-            PlayerBus.ACTION_PREVIOUS -> engine.previous()
-            PlayerBus.ACTION_STOP -> {
-                engine.pause()
-                // إيقاف كامل: الإشعار والخدمة الأمامية بيختفوا فوراً
-                PlaybackService.stop(context)
-                PlayerWidget.updateAll(context)
-            }
-        }
+        PlayerBus.dispatch(context.applicationContext, intent.action)
     }
 }
 
@@ -87,7 +96,8 @@ object PlayerNotifier {
         title: String,
         artist: String,
         playing: Boolean,
-        artwork: Bitmap?
+        artwork: Bitmap?,
+        sessionToken: MediaSessionCompat.Token? = null
     ): Notification {
         ensureChannel(context)
 
@@ -140,6 +150,16 @@ object PlayerNotifier {
         if (artwork != null) {
             builder.setLargeIcon(artwork)
         }
+
+        // MediaStyle هو الفرق بين إشعار عادي ولوحة مشغّل حقيقية: الغلاف،
+        // العنوان والفنان، وأزرار سابق/تشغيل/التالي ظاهرة في الأشرطة الضيقة
+        // وشاشة القفل. زر الإيقاف يفضل ظاهر في النسخة الموسّعة.
+        val mediaStyle = MediaStyle()
+            .setShowActionsInCompactView(0, 1, 2)
+        if (sessionToken != null) {
+            mediaStyle.setMediaSession(sessionToken)
+        }
+        builder.setStyle(mediaStyle)
 
         return builder.build()
     }

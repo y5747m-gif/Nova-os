@@ -120,6 +120,8 @@ class PlayerEngine(private val appContext: Context) {
     private var sleepAfterTrackPending: Boolean = false
     private var errorRetryCount = 0
     private var wasFaded: Boolean = false
+    /** بعد زر الإيقاف، أي حدث متأخر من المحرك مايرجعش الإشعار لوحدة. */
+    private var playbackStopped = false
 
     init {
         // استعادة التفضيلات المحفوظة
@@ -145,6 +147,7 @@ class PlayerEngine(private val appContext: Context) {
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     // القائمة خلصت فعلاً (بدون تكرار) — نشيل الإشعار والخدمة الأمامية
+                    playbackStopped = true
                     PlaybackService.stop(appContext)
                     PlayerWidget.updateAll(appContext)
                 }
@@ -207,6 +210,7 @@ class PlayerEngine(private val appContext: Context) {
     // القائمة والتشغيل
     // ----------------------------------------------------------------------
     fun setQueue(tracks: List<MusicTrack>, startTrackId: Long, autoplay: Boolean = true) {
+        playbackStopped = false
         baseQueue = tracks
         val startTrack = tracks.firstOrNull { it.id == startTrackId } ?: tracks.firstOrNull()
         buildOrder(pinnedFirstId = startTrack?.id)
@@ -251,6 +255,7 @@ class PlayerEngine(private val appContext: Context) {
     }
 
     fun playAt(trackId: Long) {
+        playbackStopped = false
         val idx = playOrder.indexOfFirst { it.id == trackId }
         if (idx < 0) return
         player.seekTo(idx, 0L)
@@ -368,6 +373,7 @@ class PlayerEngine(private val appContext: Context) {
     }
 
     fun play() {
+        playbackStopped = false
         if (player.playbackState == Player.STATE_IDLE && player.currentMediaItem != null) {
             try { player.prepare() } catch (_: Exception) { }
         }
@@ -387,14 +393,18 @@ class PlayerEngine(private val appContext: Context) {
 
     fun next() {
         if (playOrder.isEmpty()) return
+        playbackStopped = false
         _state.update { it.copy(errorMessage = null) }
         player.seekToNextMediaItem()
         player.volume = 1f
         wasFaded = false
+        pushState()
+        syncNotifier()
     }
 
     fun previous() {
         if (playOrder.isEmpty()) return
+        playbackStopped = false
         _state.update { it.copy(errorMessage = null) }
         if (player.currentPosition > 3_000L) {
             player.seekTo(0L)
@@ -403,6 +413,16 @@ class PlayerEngine(private val appContext: Context) {
         }
         player.volume = 1f
         wasFaded = false
+        pushState()
+        syncNotifier()
+    }
+
+    /** إيقاف كامل من أزرار الإشعار/الويدجت/شاشة القفل. */
+    fun stopPlayback() {
+        playbackStopped = true
+        player.pause()
+        pushState()
+        syncNotifier()
     }
 
     fun seekTo(positionMs: Long) {
@@ -737,7 +757,7 @@ class PlayerEngine(private val appContext: Context) {
 
     private fun syncNotifier() {
         val track = currentTrack()
-        if (track == null) {
+        if (playbackStopped || track == null) {
             PlaybackService.stop(appContext)
         } else {
             PlaybackService.update(appContext, track, player.isPlaying)
@@ -747,6 +767,7 @@ class PlayerEngine(private val appContext: Context) {
 
     /** تحرير الموارد (للعزل الكامل — المحرك عادة يعيش عمر التطبيق). */
     fun release() {
+        playbackStopped = true
         try { equalizer?.release() } catch (_: Exception) { }
         try { bassBoost?.release() } catch (_: Exception) { }
         try { virtualizer?.release() } catch (_: Exception) { }

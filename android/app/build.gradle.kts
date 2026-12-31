@@ -107,6 +107,8 @@ dependencies {
     // Player: ExoPlayer (Media3) — 3 مسارات متزامنة
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    // MediaSessionCompat: لوحة التحكم في الإشعار وشاشة القفل + أزرار النظام
+    implementation("androidx.media:media:1.7.0")
 
     // On-device lite mode: TensorFlow Lite (MDX-Net للمقاطع القصيرة)
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
