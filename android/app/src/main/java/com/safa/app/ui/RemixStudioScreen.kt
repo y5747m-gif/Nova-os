@@ -153,6 +153,21 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
                     color = Color.White.copy(alpha = 0.6f)
                 )
             }
+            if (state.replaying) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f))
+                        .border(1.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        "إعادة",
+                        fontSize = 11.sp, fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+            }
             if (state.recording) {
                 Box(
                     Modifier.clip(RoundedCornerShape(10.dp))
@@ -389,6 +404,18 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallAction(label = "شغّل الاتنين", active = state.anyPlaying, modifier = Modifier.weight(1f)) {
+                        engine.playBoth()
+                    }
+                    SmallAction(label = "وقّف الاتنين", active = false, modifier = Modifier.weight(1f)) {
+                        engine.stopAll()
+                    }
+                    SmallAction(label = "زامن السرعة", active = false, modifier = Modifier.weight(1f)) {
+                        engine.syncTempo(selectedDeck)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 MiniSliderRow(
                     label = "الماستر",
                     valueText = "${(state.master * 100).toInt()}٪",
@@ -472,12 +499,35 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
                         Text("حفظ", fontWeight = FontWeight.Black, fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (state.replaying) {
+                            engine.stopReplay()
+                        } else {
+                            engine.replay(engine.recordedEvents())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    SafaGlyph(
+                        if (state.replaying) SafaIconKind.Close else SafaIconKind.Play,
+                        Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (state.replaying) "إيقاف إعادة الحركة" else "إعادة الحركة المسجّلة",
+                        fontWeight = FontWeight.Black, fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (state.recording) {
                         "بنسجّل كل حركة (${state.eventCount} حركة) — تقدر تحفظها كبريست في أي لحظة."
                     } else {
-                        "التسجيل بيحفظ حركاتك (فيدرات، لوب، بَدّات) في البريست، مش ملف صوت."
+                        "التسجيل بيحفظ حركاتك (فيدرات، لوب، بَدّات) في البريست، وممكن تعيدها زي ما عملتها."
                     },
                     fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.55f)
                 )
@@ -512,6 +562,12 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
                 PresetRow(
                     preset = preset,
                     onLoad = { vm.applyRemixPreset(preset) },
+                    onReplay = {
+                        vm.applyRemixPreset(preset)
+                        if (!engine.replayPreset(preset)) {
+                            Toast.makeText(context, "البريست ده مفيهوش حركة مسجّلة.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onDelete = {
                         presets = RemixStore.deletePreset(context, preset.id)
                         Toast.makeText(context, "اتحذف «${preset.name}»", Toast.LENGTH_SHORT).show()
@@ -758,6 +814,7 @@ private fun RemixPad(
 private fun PresetRow(
     preset: RemixPreset,
     onLoad: () -> Unit,
+    onReplay: () -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit
 ) {
@@ -778,6 +835,9 @@ private fun PresetRow(
         }
         TextButton(onClick = onLoad) {
             Text("فتح", fontSize = 12.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary)
+        }
+        TextButton(onClick = onReplay) {
+            SafaGlyph(SafaIconKind.Play, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
         }
         TextButton(onClick = onExport) {
             SafaGlyph(SafaIconKind.Share, Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.7f))

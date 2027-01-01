@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -56,6 +57,7 @@ data class RemixUiState(
     val crossfader: Float = 0.5f,
     val master: Float = 0.9f,
     val recording: Boolean = false,
+    val replaying: Boolean = false,
     val eventCount: Int = 0,
     val anyPlaying: Boolean = false,
     val message: String? = null
@@ -102,6 +104,9 @@ class RemixEngine(private val appContext: Context) {
 
     private val events = mutableListOf<RemixEvent>()
     private var recordStartedAt = 0L
+    private var replayJob: Job? = null
+    /** أثناء إعادة الحركة ما نسجّلش نفس الحركات تاني. */
+    private var replaying = false
     private var lastTapAtA = 0L
     private var lastTapAtB = 0L
 
@@ -393,7 +398,7 @@ class RemixEngine(private val appContext: Context) {
     // التسجيل والبريستات
     // ----------------------------------------------------------------------
     private fun record(kind: String, deck: RemixDeck?, value: Float) {
-        if (!_state.value.recording) return
+        if (!_state.value.recording || replaying) return
         if (events.size >= 6000) return
         val at = (System.currentTimeMillis() - recordStartedAt).coerceAtLeast(0L)
         events += RemixEvent(at, kind, deck?.label ?: "", value)
@@ -508,6 +513,96 @@ class RemixEngine(private val appContext: Context) {
         _state.update { it.copy(message = null) }
     }
 
+    // ----------------------------------------------------------------------
+    // إعادة تشغيل الحركة + أدوات سريعة
+    // ----------------------------------------------------------------------
+    /** سجل الحركة الحالي (نسخة آمنة). */
+    fun recordedEvents(): List<RemixEvent> = events.toList()
+
+    /**
+     * يعيد تشغيل حركة مسجّلة على اللوحات بنفس التوقيت — يعني الريمكس المحفوظ
+     * بيتشغّل تاني زي ما عملته بالظبط (الفيدرات واللوب والبادّات).
+     */
+    fun replay(eventsToPlay: List<RemixEvent>, onFinished: (() -> Unit)? = null) {
+        val ordered = eventsToPlay.sortedBy { it.atMs }
+        if (ordered.isEmpty()) {
+            _state.update { it.copy(message = "مفيش حركة مسجّلة تعيدها — سجّل الأول.") }
+            return
+        }
+        replayJob?.cancel()
+        replaying = true
+        _state.update { it.copy(replaying = true) }
+        replayJob = scope.launch {
+            try {
+                var lastAt = 0L
+                for (event in ordered) {
+                    val wait = (event.atMs - lastAt).coerceAtLeast(0L)
+                    if (wait > 0L) delay(wait)
+                    lastAt = event.atMs
+                    applyEvent(event)
+                }
+                _state.update { it.copy(message = "خلصت إعادة حركة الريمكس.") }
+            } finally {
+                replaying = false
+                _state.update { it.copy(replaying = false) }
+                onFinished?.invoke()
+            }
+        }
+    }
+
+    fun stopReplay() {
+        replayJob?.cancel()
+        replayJob = null
+        replaying = false
+        _state.update { it.copy(replaying = false) }
+    }
+
+    /** يعيد حركة بريست محفوظ. بيرجع false لو البريست مفيهوش حركة. */
+    fun replayPreset(preset: RemixPreset): Boolean {
+        val parsed = RemixStore.parseEvents(preset.eventsJson)
+        if (parsed.isEmpty()) return false
+        replay(parsed)
+        return true
+    }
+
+    private fun applyEvent(event: RemixEvent) {
+        val deck = if (event.deck == "B") RemixDeck.B else RemixDeck.A
+        val hasDeck = event.deck == "A" || event.deck == "B"
+        when (event.kind) {
+            "play" -> if (hasDeck) play(deck)
+            "pause" -> if (hasDeck) pause(deck)
+            "stop" -> if (hasDeck) stopDeck(deck)
+            "volume" -> if (hasDeck) setVolume(deck, event.value)
+            "rate" -> if (hasDeck) setRate(deck, event.value)
+            "bass" -> if (hasDeck) setBass(deck, event.value)
+            "treble" -> if (hasDeck) setTreble(deck, event.value)
+            "seek" -> if (hasDeck) seek(deck, event.value.toLong())
+            "crossfader" -> setCrossfader(event.value)
+            "master" -> setMaster(event.value)
+            "loop_clear" -> if (hasDeck) clearLoop(deck)
+            "bpm" -> if (hasDeck) updateDeck(deck) { it.copy(bpm = event.value) }
+            "pad" -> if (hasDeck) {
+                val pad = PadLength.entries.firstOrNull {
+                    kotlin.math.abs(it.beats - event.value) < 0.01f
+                }
+                if (pad != null) togglePad(deck, pad)
+            }
+            else -> Unit
+        }
+    }
+
+    /** تشغيل اللوحتين مع بعض بضغطة واحدة. */
+    fun playBoth() {
+        if (_state.value.deckA.hasTrack) play(RemixDeck.A)
+        if (_state.value.deckB.hasTrack) play(RemixDeck.B)
+    }
+
+    /** مزامنة السرعة: اللوحة التانية تاخد سرعة اللوحة دي (Tempo Sync). */
+    fun syncTempo(from: RemixDeck) {
+        val source = _state.value.deck(from)
+        setRate(from.other, source.rate)
+    }
+
     /** حفظ آخر جلسة (يُستدعى عند الخروج من الاستوديو). */
     fun persist() {
         runCatching {
@@ -599,6 +694,7 @@ class RemixEngine(private val appContext: Context) {
 
     /** تحرير الموارد (نادراً ما يُستدعى — المحرك يعيش عمر التطبيق). */
     fun release() {
+        replayJob?.cancel()
         scope.cancel()
         fxA.release()
         fxB.release()
