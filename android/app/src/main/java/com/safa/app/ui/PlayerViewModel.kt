@@ -10,7 +10,11 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.safa.app.data.ArtworkLoader
+import com.safa.app.data.AudioMixer
 import com.safa.app.data.EqState
+import com.safa.app.data.MixCancelled
+import com.safa.app.data.MixException
+import com.safa.app.data.MixOptions
 import com.safa.app.data.HiddenTrackRules
 import com.safa.app.data.MusicLibrary
 import com.safa.app.data.MusicTrack
@@ -22,6 +26,7 @@ import com.safa.app.data.RemixHolder
 import com.safa.app.data.RemixPreset
 import com.safa.app.data.RemixStore
 import com.safa.app.data.RemixUiState
+import com.safa.app.data.SongRepository
 import com.safa.app.data.TrackDeleter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -80,6 +85,18 @@ data class FolderInfo(
     val path: String,
     val name: String,
     val tracks: List<MusicTrack>
+)
+
+/**
+ * حالة تصدير الريمكس كملف صوتي (M4A) — تتحدّث من خيط الخلفية أثناء العمل.
+ */
+data class MixExportState(
+    val running: Boolean = false,
+    val percent: Int = 0,
+    val phase: String = "",
+    val message: String? = null,
+    val resultUri: Uri? = null,
+    val durationMs: Long = 0L
 )
 
 /**
@@ -778,6 +795,76 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setCrossfade(on: Boolean, sec: Int) = engineRef.setCrossfade(on, sec)
+
+    // ----------------------------------------------------------------------
+    // تصدير الريمكس كملف صوتي حقيقي (PCM mix → AAC → M4A)
+    // ----------------------------------------------------------------------
+    private val _mixExport = MutableStateFlow(MixExportState())
+    val mixExport: StateFlow<MixExportState> = _mixExport.asStateFlow()
+
+    private var audioMixer: AudioMixer? = null
+
+    /**
+     * يصدّر اللوحتين لملف M4A في المسار اللي اختاره المستخدم.
+     * العملية كلها على الجهاز (فك ترميز → مزج PCM → ترميز AAC) وعلى خيط خلفي.
+     */
+    fun exportRemix(uri: Uri, options: MixOptions) {
+        if (_mixExport.value.running) return
+        val remix = remixEngineRef.state.value
+        val trackA = remix.deckA.track
+        val trackB = remix.deckB.track
+        if (trackA == null && trackB == null) {
+            _mixExport.value = MixExportState(
+                message = "اختَر أغنية على لوحة واحدة على الأقل قبل التصدير."
+            )
+            return
+        }
+        val mixer = AudioMixer(app)
+        audioMixer = mixer
+        _mixExport.value = MixExportState(running = true, percent = 0, phase = "بنبدأ التصدير…")
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    mixer.renderToM4a(uri, trackA, trackB, options) { progress ->
+                        _mixExport.value = MixExportState(
+                            running = true,
+                            percent = progress.percent.coerceIn(0, 100),
+                            phase = progress.phase
+                        )
+                    }
+                }
+            }
+            audioMixer = null
+            _mixExport.value = outcome.fold(
+                onSuccess = { durationMs ->
+                    MixExportState(
+                        running = false,
+                        percent = 100,
+                        phase = "تم",
+                        message = "تم تصدير الريمكس (${SongRepository.formatDuration((durationMs / 1000).toInt())}) كملف M4A.",
+                        resultUri = uri,
+                        durationMs = durationMs
+                    )
+                },
+                onFailure = { error ->
+                    val text = when (error) {
+                        is MixCancelled -> "اتلغى التصدير."
+                        is MixException -> error.message ?: "مقدرناش نصدّر الريمكس."
+                        else -> "حصلت مشكلة وإحنا بنصدّر الريمكس. جرّب أغانيتين تانيتين أو مساحة تخزين تانية."
+                    }
+                    MixExportState(message = text)
+                }
+            )
+        }
+    }
+
+    fun cancelMixExport() {
+        audioMixer?.cancel()
+    }
+
+    fun clearMixExportMessage() {
+        if (!_mixExport.value.running) _mixExport.value = MixExportState()
+    }
 
     // ----------------------------------------------------------------------
     // تكرار القوائم تلقائياً + استوديو الريمكس

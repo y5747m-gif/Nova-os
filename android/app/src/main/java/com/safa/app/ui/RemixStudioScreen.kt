@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +53,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.safa.app.data.MixOptions
+import com.safa.app.data.MixTransition
 import com.safa.app.data.PadLength
 import com.safa.app.data.RemixDeck
 import com.safa.app.data.RemixDeckUi
@@ -127,6 +130,44 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
     }
 
     var exportPreset by remember { mutableStateOf<RemixPreset?>(null) }
+
+    // ---------- تصدير ملف صوتي حقيقي (M4A) ----------
+    val mixExport by vm.mixExport.collectAsState()
+    var exportTransition by remember { mutableStateOf(MixTransition.CROSSFADE) }
+    var exportFullLength by remember { mutableStateOf(true) }
+    var exportSeconds by remember { mutableStateOf(60L) }
+    var exportCrossfadeSec by remember { mutableStateOf(8L) }
+
+    fun currentMixOptions(): MixOptions {
+        val deckA = state.deck(RemixDeck.A)
+        val deckB = state.deck(RemixDeck.B)
+        val master = state.master.coerceIn(0f, 1f)
+        return MixOptions(
+            durationMs = exportSeconds * 1000L,
+            fullLength = exportFullLength,
+            transition = exportTransition,
+            crossfadeMs = exportCrossfadeSec * 1000L,
+            gainA = (deckA.volume * master).coerceIn(0f, 1f),
+            gainB = (deckB.volume * master).coerceIn(0f, 1f),
+            rateA = deckA.rate,
+            rateB = deckB.rate
+        )
+    }
+
+    val exportAudioLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/mp4")
+    ) { uri ->
+        if (uri != null) {
+            vm.exportRemix(uri, currentMixOptions())
+        }
+    }
+
+    LaunchedEffect(mixExport.message) {
+        mixExport.message?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            vm.clearMixExportMessage()
+        }
+    }
 
     Column(
         modifier
@@ -531,6 +572,129 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
                     },
                     fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.55f)
                 )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- تصدير ملف صوتي حقيقي ----------
+        PanelCard {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SafaGlyph(SafaIconKind.Download, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("تصدير ريمكس كملف صوتي", fontSize = 15.sp, fontWeight = FontWeight.Black, color = Color.White)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "بيتم فك ترميز الأغنيتين ومزجهم على الجهاز وتحويل النتيجة لملف M4A (AAC 192k) — من غير سيرفر.",
+                    fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.55f), lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "نوع الانتقال", fontSize = 12.sp, fontWeight = FontWeight.Black,
+                    color = Color.White.copy(alpha = 0.75f)
+                )
+                Spacer(Modifier.height(4.dp))
+                MixTransition.entries.chunked(2).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowItems.forEach { transition ->
+                            SmallAction(
+                                label = transition.label,
+                                active = exportTransition == transition,
+                                modifier = Modifier.weight(1f)
+                            ) { exportTransition = transition }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                Text(
+                    exportTransition.hint,
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.45f)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "مدة الملف", fontSize = 12.sp, fontWeight = FontWeight.Black,
+                    color = Color.White.copy(alpha = 0.75f)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(30L to "٣٠ ث", 60L to "دقيقة", 90L to "دقيقة ونص").forEach { (seconds, label) ->
+                        SmallAction(
+                            label = label,
+                            active = !exportFullLength && exportSeconds == seconds,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            exportFullLength = false
+                            exportSeconds = seconds
+                        }
+                    }
+                    SmallAction(
+                        label = "الأطول",
+                        active = exportFullLength,
+                        modifier = Modifier.weight(1f)
+                    ) { exportFullLength = true }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "نافذة الكروسينج", fontSize = 12.sp, fontWeight = FontWeight.Black,
+                    color = Color.White.copy(alpha = 0.75f)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(4L to "٤ ث", 8L to "٨ ث", 15L to "١٥ ث").forEach { (seconds, label) ->
+                        SmallAction(
+                            label = label,
+                            active = exportCrossfadeSec == seconds,
+                            modifier = Modifier.weight(1f)
+                        ) { exportCrossfadeSec = seconds }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+
+                if (mixExport.running) {
+                    LinearProgressIndicator(
+                        progress = { mixExport.percent / 100f },
+                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = Color.White.copy(alpha = 0.15f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${mixExport.phase} ${mixExport.percent}٪",
+                            fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.7f), modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { vm.cancelMixExport() }) {
+                            Text("إلغاء", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            exportAudioLauncher.launch("SoundASO-Remix-${System.currentTimeMillis()}.m4a")
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        enabled = state.deckA.hasTrack || state.deckB.hasTrack,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        SafaGlyph(SafaIconKind.Download, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("اختَر مكان الحفظ وابدأ التصدير", fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "الملف بيطلع ستيريو 44.1kHz · AAC 192kbps · بيفتح في أي مشغّل.",
+                        fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.45f)
+                    )
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
