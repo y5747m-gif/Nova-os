@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -108,9 +109,21 @@ class PlaybackService : Service() {
     /** الأغنية الحالية كاملة — عشان تحميل الغلاف يقدر يستخدم نفس مصدر الواجهة (ArtworkLoader). */
     private var lastTrack: MusicTrack? = null
     @Volatile private var destroyed = false
+    /** Wake lock جزئي أثناء التشغيل: يمنع النظام يجمّد المعالج فيمنع القطع. */
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
+        // قفل استيقاظ جزئي — بيتفعّل بس وقت التشغيل ويتحرر أول ما نقف،
+        // عشان القوائم تكرر وتوصل لآخر أغنية من غير ما النظام يقطع الصوت.
+        wakeLock = try {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SoundASO:playback").apply {
+                setReferenceCounted(false)
+            }
+        } catch (_: Exception) {
+            null
+        }
         mediaSession = MediaSessionCompat(this, "SoundASO_Playback").apply {
             setFlags(
                 MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
@@ -176,6 +189,7 @@ class PlaybackService : Service() {
                 return START_NOT_STICKY
             }
             applyTrack(track, engine.player.isPlaying)
+            updateWakeLock(engine.player.isPlaying)
             postForeground()
             maybeLoadArtwork(track)
             return START_STICKY
@@ -218,6 +232,21 @@ class PlaybackService : Service() {
         lastPositionMs = (PlayerBus.engine ?: PlayerHolder.engine)?.state?.value
             ?.takeIf { it.currentTrackId == track.id }
             ?.positionMs ?: 0L
+        updateWakeLock(playing)
+    }
+
+    /** يمسك/يفلت قفل الاستيقاظ حسب حالة التشغيل الحقيقية. */
+    private fun updateWakeLock(playing: Boolean) {
+        val lock = wakeLock ?: return
+        try {
+            if (playing && !lock.isHeld) {
+                lock.acquire(2 * 60 * 60 * 1000L) // سقف أمان ساعتين
+            } else if (!playing && lock.isHeld) {
+                lock.release()
+            }
+        } catch (_: Exception) {
+            // بعض الأجهزة ترفض القفل — التشغيل يفضل شغال عادي.
+        }
     }
 
     /** آخر غلاف محفوظ للخدمة الحالية، لو لسه بيمثل نفس الأغنية. */
@@ -228,6 +257,7 @@ class PlaybackService : Service() {
 
     /** ينشر الإشعار الحالي كإشعار أمامي (مع الغلاف المحفوظ لو متطابق). */
     private fun postForeground() {
+        updateWakeLock(lastPlaying)
         val artwork = currentArtwork()
         updateMediaSession(artwork)
         val notification = PlayerNotifier.build(
@@ -346,6 +376,11 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         destroyed = true
         running = false
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
         scope.cancel()
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ويدجت الشاشة الرئيسية: غلاف + عنوان + تحكم (سابق/تشغيل/التالي/إيقاف) -->
+<!-- ويدجت المشغّل الكامل (4×2): غلاف + عنوان + شريط تقدّم + تحكم كامل -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -53,17 +53,38 @@
         </LinearLayout>
     </LinearLayout>
 
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginTop="8dp"
+        android:max="100"
+        android:progress="0"
+        android:progressBackgroundTint="#33FFFFFF"
+        android:progressTint="#D8B4FE" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:gravity="center"
         android:orientation="horizontal">
 
         <ImageButton
+            android:id="@+id/widget_shuffle"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_bg"
+            android:contentDescription="تشغيل عشوائي"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_stat_shuffle" />
+
+        <ImageButton
             android:id="@+id/widget_prev"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_bg"
             android:contentDescription="الأغنية السابقة"
@@ -73,17 +94,17 @@
         <ImageButton
             android:id="@+id/widget_play"
             android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
+            android:layout_height="44dp"
+            android:layout_weight="1.2"
             android:background="@drawable/widget_btn_bg"
-            android:contentDescription="تشغيل أو إيقاف مؤقت"
+            android:contentDescription="تشغيل أو إيقاف"
             android:scaleType="centerInside"
             android:src="@drawable/ic_stat_play" />
 
         <ImageButton
             android:id="@+id/widget_next"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_bg"
             android:contentDescription="الأغنية التالية"
@@ -91,13 +112,13 @@
             android:src="@drawable/ic_stat_next" />
 
         <ImageButton
-            android:id="@+id/widget_stop"
+            android:id="@+id/widget_repeat"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_bg"
-            android:contentDescription="إيقاف المشغل"
+            android:contentDescription="تكرار القائمة"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_stat_stop" />
+            android:src="@drawable/ic_stat_repeat" />
     </LinearLayout>
 </LinearLayout>

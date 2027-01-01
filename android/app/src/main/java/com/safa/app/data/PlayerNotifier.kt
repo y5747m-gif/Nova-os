@@ -26,6 +26,8 @@ object PlayerBus {
     const val ACTION_NEXT = "com.safa.app.action.NEXT"
     const val ACTION_PREVIOUS = "com.safa.app.action.PREVIOUS"
     const val ACTION_STOP = "com.safa.app.action.STOP"
+    const val ACTION_SHUFFLE = "com.safa.app.action.SHUFFLE_TOGGLE"
+    const val ACTION_REPEAT = "com.safa.app.action.REPEAT_TOGGLE"
 
     @Volatile
     var engine: PlayerEngine? = null
@@ -45,6 +47,8 @@ object PlayerBus {
                 // الإيقاف الكامل بيمنع أحداث المحرك المتأخرة من إعادة الإشعار
                 engine.stopPlayback()
             }
+            ACTION_SHUFFLE -> engine.setShuffle(!engine.state.value.shuffle)
+            ACTION_REPEAT -> engine.cycleRepeat()
         }
     }
 }

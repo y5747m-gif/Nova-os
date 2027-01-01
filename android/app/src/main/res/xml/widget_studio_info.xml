@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ويدجت الاستوديو 2×2 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_studio_desc"
+    android:initialLayout="@layout/widget_studio"
+    android:minHeight="110dp"
+    android:minWidth="110dp"
+    android:previewImage="@drawable/ic_stat_safa"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

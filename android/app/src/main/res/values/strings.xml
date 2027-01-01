@@ -9,5 +9,7 @@
     <string name="notif_now_playing">يُشغَّل الآن في Sound ASO</string>
 
     <!-- ويدجت الشاشة الرئيسية -->
-    <string name="widget_desc">مشغّل Sound ASO المصغّر — تحكم سريع في الأغنية الحالية</string>
+    <string name="widget_desc">ويدجت المشغّل الكامل — غلاف وشريط تقدّم وتكرار وعشوائي</string>
+    <string name="widget_compact_desc">ويدجت مصغّر — غلاف واسم الأغنية وتشغيل/تالي</string>
+    <string name="widget_studio_desc">ويدجت الاستوديو — ريمكس وتشغيل وتالي وقوائم</string>
 </resources>

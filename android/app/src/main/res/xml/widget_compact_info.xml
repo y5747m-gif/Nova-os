@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ويدجت مصغّر 2×1 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_compact_desc"
+    android:initialLayout="@layout/widget_compact"
+    android:minHeight="40dp"
+    android:minWidth="180dp"
+    android:previewImage="@drawable/ic_stat_safa"
+    android:resizeMode="horizontal"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

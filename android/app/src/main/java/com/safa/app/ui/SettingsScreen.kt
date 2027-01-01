@@ -77,6 +77,10 @@ fun SettingsScreen(
     val crossfadeSettings by remember(playerVm) {
         playerVm.playerState.map { it.crossfade to it.crossfadeSec }.distinctUntilChanged()
     }.collectAsState(playerVm.playerState.value.let { it.crossfade to it.crossfadeSec })
+    // حالة التكرار التلقائي (مش بنعيد تركيب الشاشة مع كل تحديث موضع)
+    val loopSettings by remember(playerVm) {
+        playerVm.playerState.map { it.autoLoop to it.repeatMode }.distinctUntilChanged()
+    }.collectAsState(playerVm.playerState.value.let { it.autoLoop to it.repeatMode })
     var showAppearance by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -245,6 +249,12 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 SettingSwitchRow(
+                    label = "تكرار القوائم تلقائياً",
+                    subtitle = "أي قائمة تتشغّل تلفّ كل أغانيها وتكرر من الأول — المشغّل ما يوقفش لوحده",
+                    checked = loopSettings.first,
+                    onCheckedChange = { playerVm.setAutoLoop(it) }
+                )
+                SettingSwitchRow(
                     label = "إبقاء الشاشة مضيئة",
                     subtitle = "الشاشة تفضل منورة أثناء التشغيل في شاشة المشغّل",
                     checked = playerUi.keepScreenOn,
@@ -267,6 +277,58 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- ويدجت الشاشة الرئيسية ----------
+        SectionHeader(icon = SafaIconKind.Widget, title = "ويدجت الشاشة الرئيسية")
+        SettingsCard {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    "اختار مقاس الويدجت وثبّته على شاشتك الرئيسية بضغطة — من غير ما تدوّر عليه في اللانشر.",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f), lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                com.safa.app.data.Widgets.kinds.forEach { kind ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${kind.title} · ${kind.sizeLabel}",
+                                fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White
+                            )
+                            Text(
+                                kind.subtitle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.5f), lineHeight = 15.sp
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val result = com.safa.app.data.Widgets.pin(context, kind)
+                                val message = when (result) {
+                                    com.safa.app.data.WidgetPinResult.REQUESTED ->
+                                        "وافق على «إضافة» في النافذة اللي هتظهر."
+                                    com.safa.app.data.WidgetPinResult.PINNED -> "الويدجت اتثبت."
+                                    com.safa.app.data.WidgetPinResult.UNSUPPORTED ->
+                                        "اللانشر مش بيدعم التثبيت المباشر — ضغط مطوّل على الشاشة الرئيسية ← الويدجتات."
+                                    com.safa.app.data.WidgetPinResult.FAILED ->
+                                        "مقدرناش نطلب التثبيت من هنا."
+                                }
+                                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 10.dp, vertical = 4.dp
+                            )
+                        ) {
+                            Text("أضِف", fontSize = 12.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary)
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(16.dp))

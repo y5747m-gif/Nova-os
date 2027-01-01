@@ -25,8 +25,8 @@ android {
         applicationId = "com.safa.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.3.0"
+        versionCode = 9
+        versionName = "2.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -104,6 +104,11 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
     implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
+
+    // اختبار أجهزة لتصدير الريمكس (MediaCodec/MediaMuxer) على محاكي CI
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

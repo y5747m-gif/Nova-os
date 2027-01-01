@@ -81,36 +81,41 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: bash .github/scripts/verify-apk-install.sh
+          # ١) تثبيت وفتح الـAPK  ٢) اختبار تصدير الريمكس الصوتي الحقيقي
+          # (MediaExtractor + MediaCodec + MediaMuxer) على نفس المحاكي.
+          script: bash .github/scripts/verify-apk-install.sh && bash .github/scripts/run-audio-export-test.sh
 
       - name: Stage APK with a friendly name
         run: |
           mkdir -p "$RUNNER_TEMP/apk-out"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/SoundASO-2.3.0.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/SoundASO-2.5.0.apk"
           ls -lh "$RUNNER_TEMP/apk-out/"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: sound-aso-apk
-          path: ${{ runner.temp }}/apk-out/SoundASO-2.3.0.apk
+          path: ${{ runner.temp }}/apk-out/SoundASO-2.5.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-2.3.0-${{ github.run_number }}
-          name: Sound ASO 2.3.0 — APK
+          tag_name: apk-2.5.0-${{ github.run_number }}
+          name: Sound ASO 2.5.0 — APK
           prerelease: true
           body: |
-            Debug-signed Sound ASO 2.3.0 APK (installable on any Android 8+ device).
-            Music player: scrolling playlists, hidden songs, audio output discovery, original-sized APK.
+            Debug-signed Sound ASO 2.5.0 APK (installable on any Android 8+ device).
+            Music player: home-screen widgets (3 sizes), automatic playlist looping, manual remix studio
+            (two decks, crossfader, pads, saved presets), real M4A remix export with recorded motion
+            (pads, loops, seeks, faders, rate) mixed into the PCM stream, scrolling playlists,
+            hidden songs, audio output discovery.
             Safa separation is removed from the Android app UI.
             If an older debug APK is installed, uninstall it first if Android reports a signature conflict.
             Export a backup from the old app before uninstalling if you have data to keep.
             Note: debug-signed for sideloading/testing — build a release-signed APK
             locally with your own keystore for production distribution.
-          files: ${{ runner.temp }}/apk-out/SoundASO-2.3.0.apk
+          files: ${{ runner.temp }}/apk-out/SoundASO-2.5.0.apk
 
       - name: Publish APK on the website
         run: |
