@@ -20,17 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
@@ -64,30 +53,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.safa.app.data.HistoryEntry
-import com.safa.app.data.HistoryStore
-import com.safa.app.data.SongRepository
+import com.safa.app.BuildConfig
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 // ===========================================================================
 // «الإعدادات» — شاشة مجمّعة على روح المرجع:
-// ١) المظهر: دواير ثيمات + معاينة الخلفية + سلايدرز (نفس WallpaperPickerContent
-//    لكن بعرض كامل مريح)  ٢) السجل: بطاقات نتائج الفصل مع حذف ومسح الكل
-// ٣) حول التطبيق. بتتفتح كملء شاشة من زر الترس فوق.
+// المظهر، التشغيل، مخرج الصوت، النسخ الاحتياطي، وحول التطبيق.
+// كل الأقسام تخص المشغّل المحلي، بدون شاشة فصل صوت غير عاملة.
 // ===========================================================================
 
 @Composable
 fun SettingsScreen(
     playerVm: PlayerViewModel,
-    safaVm: SafaViewModel,
     onBack: () -> Unit
 ) {
     val surfaceAlpha = LocalSurfaceAlpha.current
     val playerUi by playerVm.uiState.collectAsState()
-    val playerEngine by playerVm.playerState.collectAsState()
-    val safaUi by safaVm.state.collectAsState()
+    // لا نعيد تركيب شاشة الإعدادات عند كل تحديث لموضع التشغيل.
+    val crossfadeSettings by remember(playerVm) {
+        playerVm.playerState.map { it.crossfade to it.crossfadeSec }.distinctUntilChanged()
+    }.collectAsState(playerVm.playerState.value.let { it.crossfade to it.crossfadeSec })
     var showAppearance by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -219,10 +208,10 @@ fun SettingsScreen(
                 SettingSwitchRow(
                     label = "انتقال ناعم (Crossfade)",
                     subtitle = "الأغنية الجاية تدخل بالتدريج والصوت يوطى في آخر الحالية",
-                    checked = playerEngine.crossfade,
-                    onCheckedChange = { on -> playerVm.setCrossfade(on, playerEngine.crossfadeSec) }
+                    checked = crossfadeSettings.first,
+                    onCheckedChange = { on -> playerVm.setCrossfade(on, crossfadeSettings.second) }
                 )
-                if (playerEngine.crossfade) {
+                if (crossfadeSettings.first) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "مدة التلاشي بين الأغاني",
@@ -235,7 +224,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(2, 4, 6, 10, 15).forEach { sec ->
-                            val selected = playerEngine.crossfadeSec == sec
+                            val selected = crossfadeSettings.second == sec
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                     .background(
@@ -282,12 +271,17 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(16.dp))
 
+        // ---------- مخرج الصوت (يتحدث تلقائياً عند توصيل السماعات أو تغيير المسار) ----------
+        SectionHeader(icon = SafaIconKind.Headphones, title = "استكشاف مخرج الصوت")
+        SettingsCard { AudioOutputContent(showTitle = false) }
+        Spacer(Modifier.height(16.dp))
+
         // ---------- قسم النسخ الاحتياطي ----------
         SectionHeader(icon = SafaIconKind.Download, title = "النسخ الاحتياطي")
         SettingsCard {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "احفظ كل بياناتك — المفضلة، قوائم التشغيل، الأخيرة، عدّادات التشغيل، الكلمات، والإعدادات — في ملف واحد، واستعده في أي وقت أو على تليفون جديد.",
+                    "احفظ المفضلة، قوائم التشغيل، الأغاني المخفية، الأخيرة، عدّادات التشغيل، الكلمات، والإعدادات في ملف واحد؛ واستعدها وقت ما تحب.",
                     fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.65f), lineHeight = 20.sp
                 )
                 Spacer(Modifier.height(14.dp))
@@ -318,44 +312,8 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(16.dp))
 
-        // ---------- قسم السجل ----------
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            SectionHeader(icon = SafaIconKind.Clock, title = "سجل الفصل", modifier = Modifier.weight(1f))
-            if (safaUi.history.isNotEmpty()) {
-                TextButton(onClick = { safaVm.clearHistory() }) {
-                    SafaGlyph(SafaIconKind.Delete, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(4.dp))
-                    Text("مسح الكل", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        if (safaUi.history.isEmpty()) {
-            SettingsCard {
-                Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SafaGlyph(SafaIconKind.Clock, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.tertiary)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "السجل فاضي — نتائج الفصل هتظهر هنا بعد أول عملية فصل.",
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.65f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            safaUi.history.forEach { entry ->
-                HistorySettingsRow(
-                    entry = entry,
-                    onDelete = { safaVm.deleteHistory(entry) }
-                )
-                Spacer(Modifier.height(9.dp))
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
         // ---------- حول التطبيق ----------
-        SectionHeader(icon = SafaIconKind.Info, title = "حول صَفا")
+        SectionHeader(icon = SafaIconKind.Info, title = "حول Sound ASO")
         SettingsCard {
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -363,13 +321,13 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("SOUND ASO", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Text("مشغل موسيقى • صَفا — إصدار 2.1.0", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
+                        Text("مشغّل موسيقى — إصدار ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "صَفا يفصل الكلمات عن الموسيقى على جهازك بالكامل من غير نت (فصل كلاسيكي ذكي). " +
-                        "كل عمليات المكتبة والتشغيل والفصل محلية بالكامل — مفيش حاجة بتتبعّت برّه جهازك.",
+                    "Sound ASO مشغّل موسيقى محلي؛ أغانيك ومفضّلتك وقوائمك على جهازك. " +
+                        "إخفاء أغنية لا يحذف ملفها، وتقدر ترجعها من قسم المخفيّة في القوائم.",
                     fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.65f), lineHeight = 20.sp
                 )
                 Spacer(Modifier.height(10.dp))
@@ -383,7 +341,7 @@ fun SettingsScreen(
                     SafaGlyph(SafaIconKind.Download, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        "استخدم Sound ASO وصَفا بس مع الأغاني اللي عندك حقوق استخدامها.",
+                        "بيانات المكتبة محفوظة على جهازك، ومفيش حاجة بتتبعّت للسيرفر.",
                         fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.8f)
                     )
                 }
@@ -527,64 +485,6 @@ private fun AppearancePreviewCard(playerVm: PlayerViewModel, playerUi: PlayerUiS
             "الآن: $modeLabel",
             fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.7f)
         )
-    }
-}
-
-/** صف نتيجة فصل في السجل (أيقونة + عنوان + تاريخ + حذف). */
-@Composable
-private fun HistorySettingsRow(entry: HistoryEntry, onDelete: () -> Unit) {
-    val surfaceAlpha = LocalSurfaceAlpha.current
-    val context = LocalContext.current
-    val thumb by produceState<Bitmap?>(initialValue = null, key1 = entry.id) {
-        value = withContext(Dispatchers.IO) {
-            val path = entry.originalPath?.takeIf { it.isNotBlank() }
-            if (path != null) decodeSampled(File(path), 144) else null
-        }
-    }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = surfaceAlpha * 0.85f))
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (thumb != null) {
-            Image(
-                bitmap = thumb!!.asImageBitmap(), contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-            )
-        } else {
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(accentBrush()),
-                contentAlignment = Alignment.Center
-            ) {
-                SafaGlyph(SafaIconKind.Clock, Modifier.size(22.dp), tint = Color.White)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                buildString {
-                    append(if (entry.isLite) "محرك خفيف على الجهاز" else "فصل صَفا")
-                    append(" · ")
-                    append(SongRepository.formatDuration(entry.durationSec))
-                    append(" · ")
-                    append(java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("ar")).format(java.util.Date(entry.createdAt)))
-                },
-                fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1
-            )
-        }
-        Box(
-            Modifier.size(36.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.15f))
-                .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f), CircleShape)
-                .clickable { onDelete() },
-            contentAlignment = Alignment.Center
-        ) {
-            SafaGlyph(SafaIconKind.Delete, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.error)
-        }
     }
 }
 

@@ -37,25 +37,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -117,13 +98,12 @@ private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
  * شاشة «يُشغَّل الآن» — قلب Sound ASO:
  * خلفية المستخدم/المموّهة، غلاف نابض، فيجوالايزر حي، إيماءات سحب
  * (يمين/يسار = تنقّل، فوق/تحت = مستوى الصوت)، كلمات متزامنة،
- * وحدة تحكم صوت، طابور، مؤقّت نوم، سرعة، ومشاركة — وصَفا جاهزة من القائمة.
+ * وحدة تحكم صوت، طابور، مؤقّت نوم، سرعة، مشاركة، ومراقبة مخرج الصوت.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
 fun NowPlayingScreen(
     vm: PlayerViewModel,
-    onOpenSafa: (MusicTrack) -> Unit,
     onGoLibrary: () -> Unit
 ) {
     val context = LocalContext.current
@@ -143,6 +123,7 @@ fun NowPlayingScreen(
     var showEq by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showWallpaper by remember { mutableStateOf(false) }
+    var showOutput by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsAdd by remember { mutableStateOf(false) }
@@ -258,9 +239,15 @@ fun NowPlayingScreen(
                         SafaGlyph(SafaIconKind.More, Modifier.size(20.dp), tint = Color.White)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (track.id > 0) {
+                            DropdownMenuItem(
+                                text = { Text(if (track.id in uiState.hiddenIds) "إظهار الأغنية في المكتبة" else "إخفاء الأغنية من المكتبة") },
+                                onClick = { menuOpen = false; vm.toggleHidden(track.id) }
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text("إزالة الموسيقى بصَفا — الصوت بس") },
-                            onClick = { menuOpen = false; onOpenSafa(track) }
+                            text = { Text("مخرج الصوت: سماعة أم مكبّر؟") },
+                            onClick = { menuOpen = false; showOutput = true }
                         )
                         DropdownMenuItem(
                             text = { Text("شغّل أغاني زي دي (راديو)") },
@@ -485,6 +472,14 @@ fun NowPlayingScreen(
         ) {
             WallpaperPickerContent(vm)
         }
+    }
+
+    if (showOutput) {
+        ModalBottomSheet(
+            onDismissRequest = { showOutput = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) { AudioOutputContent() }
     }
 
     if (showQueue) {

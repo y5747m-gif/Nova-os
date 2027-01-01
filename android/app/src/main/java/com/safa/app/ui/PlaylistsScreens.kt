@@ -9,6 +9,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,18 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,90 +81,102 @@ fun PlaylistsScreen(
     var showCreate by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("قوائم التشغيل", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Color.White)
-                Text(
-                    "مجموعاتك الخاصة — الصبح، التمارين، السهرة…",
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.6f)
-                )
-            }
-            IconButton(onClick = { showCreate = true }) {
-                SafaGlyph(SafaIconKind.Add, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+    var renameTarget by remember { mutableStateOf<Playlist?>(null) }
+    // العناوين والاختصارات والبطاقات كلها في قائمة واحدة تملأ الشاشة.
+    // ما فيش رأس ثابت ياكل ارتفاع قائمة التشغيل على الأجهزة الصغيرة/مع المشغّل المصغّر.
+    val visiblePlaylists = remember(state.playlists, state.tracks, state.hiddenIds) {
+        state.playlists.map { it to vm.playlistTracks(it) }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)
+    ) {
+        item(key = "title") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("قوائم التشغيل", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Color.White)
+                    Text(
+                        "اسحب لفوق ولتحت لتصفح كل قوائمك",
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.6f)
+                    )
+                }
+                IconButton(onClick = { showCreate = true }) {
+                    SafaGlyph(SafaIconKind.Add, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-
-        // المجموعات الذكية
-        CollectionShortcutRow(
-            icon = SafaIconKind.Favorite, title = "المفضلة",
-            subtitle = "${state.favorites.size} أغنية بتحبها",
-            onClick = { onOpenCollection("favorites") }
-        )
-        Spacer(Modifier.height(9.dp))
-        CollectionShortcutRow(
-            icon = SafaIconKind.Clock, title = "سُمعت قريبًا",
-            subtitle = "${state.recents.size} أغنية أخيرة",
-            onClick = { onOpenCollection("recents") }
-        )
-        Spacer(Modifier.height(9.dp))
-        CollectionShortcutRow(
-            icon = SafaIconKind.Eq, title = "الأكثر استماعًا",
-            subtitle = "حسب عدّاد تشغيلك",
-            onClick = { onOpenCollection("top") }
-        )
-        Spacer(Modifier.height(9.dp))
-        CollectionShortcutRow(
-            icon = SafaIconKind.Folder, title = "المجلدات",
-            subtitle = "تصفح أغانيك حسب فولدرات الجهاز",
-            onClick = { onOpenCollection("folders") }
-        )
-        Spacer(Modifier.height(18.dp))
-
-        Text(
-            "قوائمك (${state.playlists.size})",
-            fontSize = 16.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.tertiary
-        )
-        Spacer(Modifier.height(10.dp))
-
+        item(key = "favorites") {
+            CollectionShortcutRow(
+                SafaIconKind.Favorite, "المفضلة", "${vm.favoritesResolved().size} أغنية بتحبها"
+            ) { onOpenCollection("favorites") }
+        }
+        item(key = "recents") {
+            CollectionShortcutRow(
+                SafaIconKind.Clock, "سُمعت قريبًا", "${vm.recentsResolved().size} أغنية أخيرة"
+            ) { onOpenCollection("recents") }
+        }
+        item(key = "most_played") {
+            CollectionShortcutRow(SafaIconKind.Eq, "الأكثر استماعًا", "حسب عدّاد تشغيلك") {
+                onOpenCollection("top")
+            }
+        }
+        item(key = "folders") {
+            CollectionShortcutRow(SafaIconKind.Folder, "المجلدات", "تصفح أغانيك حسب فولدرات الجهاز") {
+                onOpenCollection("folders")
+            }
+        }
+        item(key = "hidden") {
+            CollectionShortcutRow(
+                SafaIconKind.Hidden, "الأغاني المخفية", "${vm.hiddenResolved().size} مخفية — إظهارها من هنا"
+            ) { onOpenCollection("hidden") }
+        }
+        item(key = "your_playlists") {
+            Column {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "قوائمك (${state.playlists.size})",
+                    fontSize = 17.sp, fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+        }
         if (state.playlists.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    Modifier.padding(24.dp).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+            item(key = "empty") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
+                    ),
+                    shape = RoundedCornerShape(20.dp)
                 ) {
-                    SafaGlyph(SafaIconKind.Queue, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.tertiary)
-                    Spacer(Modifier.height(10.dp))
-                    Text("لسه مفيش قوائم", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "اعمل أول قائمة من زرار + فوق، أو من قائمة أي أغنية اختار «إضافة لقائمة تشغيل».",
-                        fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center
-                    )
+                    Column(
+                        Modifier.padding(24.dp).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        SafaGlyph(SafaIconKind.Queue, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.tertiary)
+                        Spacer(Modifier.height(10.dp))
+                        Text("لسه مفيش قوائم", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "اعمل أول قائمة من زرار + فوق، أو من قائمة أي أغنية اختار «إضافة لقائمة تشغيل».",
+                            fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 12.dp)
-            ) {
-                items(state.playlists, key = { it.id }) { playlist ->
-                    PlaylistCard(
-                        playlist = playlist,
-                        firstTrack = vm.playlistTracks(playlist).firstOrNull(),
-                        totalSec = vm.playlistTracks(playlist).sumOf { it.durationSec },
-                        onClick = { onOpenPlaylist(playlist.id) },
-                        onDelete = { deleteTarget = playlist }
-                    )
-                }
+            items(visiblePlaylists, key = { it.first.id }) { (playlist, tracks) ->
+                PlaylistCard(
+                    playlist = playlist,
+                    firstTrack = tracks.firstOrNull(),
+                    visibleCount = tracks.size,
+                    totalSec = tracks.sumOf { it.durationSec },
+                    onClick = { onOpenPlaylist(playlist.id) },
+                    onRename = { renameTarget = playlist },
+                    onDelete = { deleteTarget = playlist }
+                )
             }
         }
     }
@@ -200,6 +206,33 @@ fun PlaylistsScreen(
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("إلغاء") } },
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
+        )
+    }
+
+    renameTarget?.let { target ->
+        var name by remember(target.id) { mutableStateOf(target.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("تغيير اسم القائمة", fontWeight = FontWeight.Black) },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("اسم القائمة") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { vm.renamePlaylist(target.id, name); renameTarget = null },
+                    enabled = name.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) { Text("حفظ", fontWeight = FontWeight.Black) }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("إلغاء") } },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
         )
     }
 
@@ -258,14 +291,17 @@ private fun CollectionShortcutRow(icon: SafaIconKind, title: String, subtitle: S
 private fun PlaylistCard(
     playlist: Playlist,
     firstTrack: MusicTrack?,
+    visibleCount: Int,
     totalSec: Int,
     onClick: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
     val thumb by produceState<Bitmap?>(initialValue = null, firstTrack?.id) {
         value = firstTrack?.let { withContext(Dispatchers.IO) { MusicLibrary.thumbnail(context, it, 144) } }
     }
+    var menuOpen by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
@@ -295,13 +331,23 @@ private fun PlaylistCard(
                     color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${playlist.trackIds.size} أغنية" +
+                    "$visibleCount أغنية" +
                         if (totalSec > 0) " · ${formatTotal(totalSec)}" else "",
                     fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold
                 )
             }
-            IconButton(onClick = onDelete) {
-                SafaGlyph(SafaIconKind.Delete, Modifier.size(21.dp), tint = Color(0xFFFF8A80))
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    SafaGlyph(SafaIconKind.More, Modifier.size(23.dp), tint = Color.White)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("إعادة تسمية") }, onClick = {
+                        menuOpen = false; onRename()
+                    })
+                    DropdownMenuItem(text = { Text("حذف القائمة فقط") }, onClick = {
+                        menuOpen = false; onDelete()
+                    })
+                }
             }
         }
     }
@@ -346,6 +392,7 @@ fun PlaylistDetailScreen(
                 onGoNowPlaying()
             }
         },
+        onShuffleAll = { vm.playShuffled(tracks); onGoNowPlaying() },
         onTrackClick = { track ->
             vm.playTrack(track, tracks)
             onGoNowPlaying()
@@ -375,7 +422,7 @@ fun CollectionScreen(
     // تصفح المجلدات: قائمة فولدرات ← فولدر واحد ← أغانيه (نفس هيكل القوائم)
     if (kind == "folders") {
         var openFolderPath by remember { mutableStateOf<String?>(null) }
-        val folders = remember(state.tracks) { vm.foldersResolved() }
+        val folders = remember(state.tracks, state.hiddenIds) { vm.foldersResolved() }
         val openFolder = folders.firstOrNull { it.path == openFolderPath }
         if (openFolder == null) {
             FoldersListScreen(
@@ -398,6 +445,7 @@ fun CollectionScreen(
                         onGoNowPlaying()
                     }
                 },
+                onShuffleAll = { vm.playShuffled(openFolder.tracks); onGoNowPlaying() },
                 onTrackClick = { track ->
                     vm.playTrack(track, openFolder.tracks)
                     onGoNowPlaying()
@@ -420,6 +468,11 @@ fun CollectionScreen(
             "آخر ما شغّلته — جاهز يكمّل من حيث وقفت",
             vm.recentsResolved()
         )
+        "hidden" -> Triple(
+            "الأغاني المخفية",
+            "مخفية من باقي المكتبة فقط؛ ملفاتك وقوائمك ما اتمسحتش",
+            vm.hiddenResolved()
+        )
         else -> Triple(
             "الأكثر استماعًا",
             "حسب عدّاد التشغيل على جهازك",
@@ -433,7 +486,9 @@ fun CollectionScreen(
         title = title,
         subtitle = subtitle,
         tracks = tracks,
-        emptyText = "لسه مفيش حاجة هنا — شغّل أغاني من المكتبة وهتظهر هنا على طول.",
+        emptyText = if (kind == "hidden")
+            "ما فيش أغاني مخفية. اضغط مطوّلاً على أغنية في المكتبة ثم اختار إخفاء."
+        else "لسه مفيش حاجة هنا — شغّل أغاني من المكتبة وهتظهر هنا على طول.",
         onBack = onBack,
         onPlayAll = {
             val first = tracks.firstOrNull()
@@ -442,15 +497,23 @@ fun CollectionScreen(
                 onGoNowPlaying()
             }
         },
+        onShuffleAll = { vm.playShuffled(tracks); onGoNowPlaying() },
         onTrackClick = { track ->
             vm.playTrack(track, tracks)
             onGoNowPlaying()
         },
         trailingFor = { track ->
-            if (kind == "favorites") {
-                IconButton(onClick = { vm.toggleFavorite(track.id) }) {
+            when (kind) {
+                "favorites" -> IconButton(onClick = { vm.toggleFavorite(track.id) }) {
                     SafaGlyph(SafaIconKind.Delete, Modifier.size(21.dp), tint = Color(0xFFFF8A80))
                 }
+                "hidden" -> IconButton(
+                    onClick = { vm.toggleHidden(track.id) },
+                    modifier = Modifier.semantics { contentDescription = "إظهار الأغنية في المكتبة" }
+                ) {
+                    SafaGlyph(SafaIconKind.Visible, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.tertiary)
+                }
+                else -> Unit
             }
         },
         playsOf = { track -> state.playCounts[track.id] ?: 0 }
@@ -554,6 +617,7 @@ private fun TrackListScaffold(
     emptyText: String,
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
+    onShuffleAll: () -> Unit,
     onTrackClick: (MusicTrack) -> Unit,
     trailingFor: @Composable (MusicTrack) -> Unit,
     playsOf: (MusicTrack) -> Int
@@ -561,7 +625,7 @@ private fun TrackListScaffold(
     val uiState by vm.uiState.collectAsState()
     val selection = uiState.selectedIds
     // الأغاني الظاهرة هنا — عشان «تحديد الكل» في شريط الإجراءات
-    val visibleIds = tracks.map { it.id }
+    val visibleIds = remember(tracks) { tracks.map { it.id } }
     LaunchedEffect(visibleIds) { vm.setSelectionScope(visibleIds) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -580,6 +644,12 @@ private fun TrackListScaffold(
                 }
             }
             if (tracks.isNotEmpty()) {
+                IconButton(
+                    onClick = onShuffleAll,
+                    modifier = Modifier.semantics { contentDescription = "تشغيل عشوائي" }
+                ) {
+                    SafaGlyph(SafaIconKind.Shuffle, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.tertiary)
+                }
                 Button(
                     onClick = onPlayAll,
                     shape = RoundedCornerShape(14.dp),

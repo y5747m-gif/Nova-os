@@ -337,7 +337,7 @@ export default function App() {
               href="/SoundASO.apk"
               download
               className="btn-gold rounded-xl px-3.5 py-2.5 font-black text-sm flex items-center gap-2"
-              aria-label="حمّل تطبيق صَفا للأندرويد (APK مباشر)"
+              aria-label="حمّل مشغّل Sound ASO للأندرويد (APK، بدون فصل صوت)"
             >
               <DownloadIcon className="w-4 h-4" />
               <span className="hidden sm:inline">حمّل التطبيق</span>
@@ -358,7 +358,7 @@ export default function App() {
           </h1>
           <p className="mt-4 text-lg sm:text-xl text-white/65 font-semibold max-w-2xl mx-auto leading-relaxed">
             شغّل أغانيك، حط صورتك خلفية للمشغّل، واسمع بصوت مضبوط على مزاجك.
-            ومع <b className="text-gold-400">صَفا</b> تقدر كمان تشيل الموسيقى من أي أغنية:
+            ومن هنا على الموقع، مع <b className="text-gold-400">صَفا</b> تقدر تشيل الموسيقى من أي أغنية:
             <b className="text-white"> الصوت بس</b> و<b className="text-white"> الموسيقى بس</b> —
             واسمع الفرق بنفسك لحظة بلحظة.
           </p>
@@ -388,7 +388,7 @@ export default function App() {
               حمّل تطبيق الأندرويد
             </a>
             <span className="text-sm font-bold text-white/50">
-              ملف APK مباشر من الموقع — من غير حساب ومن غير GitHub
+              APK مشغّل موسيقى فقط؛ الفصل متاح من الموقع، مش من التطبيق
             </span>
           </div>
         </section>

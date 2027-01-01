@@ -13,7 +13,7 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- إشعار «خلصنا فصل الأغنية» + إشعار المشغّل الثابت -->
+    <!-- إشعار المشغّل الثابت -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- وحدة تحكم الصوت (EQ) والفيجوالايزر الحي على صوت المشغّل نفسه -->
@@ -94,7 +94,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- مشاركة/فتح الملفات الناتجة بأمان -->
+        <!-- إبقاء فتح النتائج المحلية التي سبق مشاركتها ممكناً بعد تحديث التطبيق -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

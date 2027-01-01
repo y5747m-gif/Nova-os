@@ -25,18 +25,12 @@ android {
         applicationId = "com.safa.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.1.0"
+        versionCode = 5
+        versionName = "2.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
 
-        // عنوان السيرفر الافتراضي — يقدر المستخدم يغيّره من داخل التطبيق
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"${project.findProperty("SAFA_API_URL") ?: "http://10.0.2.2:8000/"}\""
-        )
     }
 
     signingConfigs {
@@ -92,28 +86,13 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.navigation:navigation-compose:2.8.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
-
-    // Networking: Retrofit + OkHttp (رفع مع نسبة حقيقية + تنزيل النتائج)
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // Player: ExoPlayer (Media3) — 3 مسارات متزامنة
+    // مشغّل محلي واحد؛ مفيش اعتماد على الشبكة أو نموذج ذكاء اصطناعي داخل APK.
     implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
-    // MediaSessionCompat: لوحة التحكم في الإشعار وشاشة القفل + أزرار النظام
+    // MediaSessionCompat: إشعار التشغيل وشاشة القفل وأزرار السماعة
     implementation("androidx.media:media:1.7.0")
 
-    // On-device lite mode: TensorFlow Lite (MDX-Net للمقاطع القصيرة)
-    implementation("org.tensorflow:tensorflow-lite:2.16.1")
-    implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("junit:junit:4.13.2")
 }

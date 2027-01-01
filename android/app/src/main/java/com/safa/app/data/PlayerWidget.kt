@@ -63,7 +63,7 @@ class PlayerWidget : AppWidgetProvider() {
             val views = buildViews(
                 appContext,
                 track?.title ?: "Sound ASO",
-                track?.artist ?: "مشغل موسيقى • صَفا",
+                track?.artist ?: "مشغّل موسيقى على جهازك",
                 playing,
                 artwork
             )
@@ -132,7 +132,7 @@ class PlayerWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_title, title.ifBlank { "Sound ASO" })
             views.setTextViewText(
                 R.id.widget_artist,
-                artist.ifBlank { "مشغل موسيقى • صَفا" }
+                artist.ifBlank { "مشغّل موسيقى على جهازك" }
             )
             if (artwork != null) {
                 views.setImageViewBitmap(R.id.widget_art, artwork)

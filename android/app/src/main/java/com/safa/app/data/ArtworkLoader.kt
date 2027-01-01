@@ -27,8 +27,8 @@ import android.util.Size
 object ArtworkLoader {
     private const val ALBUM_ART_URI = "content://media/external/audio/albumart"
 
-    // كاش ٣٢ ميجابايت — تكفي مئات الأغاني من غير استهلاك ذاكرة زايدة
-    private val cache = object : LruCache<String, Bitmap>(32 * 1024) {
+    // ١٦ ميجابايت بدلاً من ٣٢ — نفس جودة الأغلفة مع حد أقل لذاكرة التطبيق.
+    private val cache = object : LruCache<String, Bitmap>(16 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.byteCount / 1024).coerceAtLeast(1)
     }

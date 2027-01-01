@@ -28,20 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,7 +84,6 @@ fun MusicLibraryScreen(
     vm: PlayerViewModel,
     hasPermission: Boolean,
     onRequestPermission: () -> Unit,
-    onOpenSafa: (MusicTrack) -> Unit,
     onOpenCollection: (String) -> Unit,
     onGoNowPlaying: () -> Unit
 ) {
@@ -111,17 +97,24 @@ fun MusicLibraryScreen(
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
         }
     }
-    val tracks = vm.filteredTracks()
-    // الأغاني الظاهرة هنا — عشان «تحديد الكل» في شريط الإجراءات
-    val visibleIds = tracks.map { it.id }
+    // تقدّم التشغيل بيتغير كل لحظة، لكن لا داعي لإعادة البحث والترتيب معه.
+    val tracks = remember(state.tracks, state.hiddenIds, state.searchQuery, state.sortMode, state.playCounts) {
+        vm.filteredTracks()
+    }
+    val visibleIds = remember(tracks) { tracks.map { it.id } }
     LaunchedEffect(visibleIds) { vm.setSelectionScope(visibleIds) }
 
     var showWallpaper by remember { mutableStateOf(false) }
+    val availableCount = remember(state.tracks, state.hiddenIds) {
+        state.tracks.count { it.id !in state.hiddenIds }
+    }
 
-    // أغنية اليوم: أكثر أغنية اتسمعت (أو أول أغنية) لأول مرة في الواجهة
-    val heroTrack = remember(state.tracks) {
-        state.tracks.maxByOrNull { state.playCounts[it.id] ?: 0 }?.takeIf { (state.playCounts[it.id] ?: 0) > 0 }
-            ?: state.tracks.firstOrNull { it.id != engineState.currentTrackId }
+    val heroTrack = remember(state.tracks, state.hiddenIds, state.playCounts, engineState.currentTrackId) {
+        val available = state.tracks.filter { it.id !in state.hiddenIds }
+        available.maxByOrNull { state.playCounts[it.id] ?: 0 }
+            ?.takeIf { (state.playCounts[it.id] ?: 0) > 0 }
+            ?: available.firstOrNull { it.id != engineState.currentTrackId }
+            ?: available.firstOrNull()
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -134,7 +127,7 @@ fun MusicLibraryScreen(
                 )
                 Text(
                     if (state.loading) "بنفحص الجهاز بسرعة…"
-                    else "${state.tracks.size} أغنية جاهزة — اختيارك بيشتغل على طول",
+                    else "$availableCount أغنية جاهزة — اختيارك بيشتغل على طول",
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.6f)
                 )
@@ -205,11 +198,11 @@ fun MusicLibraryScreen(
                     HeroSongCard(
                         track = ht,
                         plays = state.playCounts[ht.id] ?: 0,
+                        playing = engineState.isPlaying && engineState.currentTrackId == ht.id,
                         onPlay = {
-                            vm.playTrack(ht, state.tracks)
+                            vm.playTrack(ht, state.tracks.filter { it.id !in state.hiddenIds })
                             onGoNowPlaying()
-                        },
-                        onOpenSafa = { onOpenSafa(ht) }
+                        }
                     )
                 }
             }
@@ -217,25 +210,27 @@ fun MusicLibraryScreen(
             // المجموعات السريعة
             if (!searching) {
                 item(key = "quick_collections") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QuickCollectionCard(
-                            icon = SafaIconKind.Favorite, title = "المفضلة",
-                            subtitle = "${state.favorites.size} أغنية",
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenCollection("favorites") }
-                        )
-                        QuickCollectionCard(
-                            icon = SafaIconKind.Clock, title = "الأخيرة",
-                            subtitle = "${state.recents.size} أغنية",
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenCollection("recents") }
-                        )
-                        QuickCollectionCard(
-                            icon = SafaIconKind.Eq, title = "الأكثر استماعًا",
-                            subtitle = "تشغيلاتك",
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenCollection("top") }
-                        )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        item {
+                            QuickCollectionCard(SafaIconKind.Favorite, "المفضلة", "${vm.favoritesResolved().size} أغنية", Modifier.width(138.dp)) {
+                                onOpenCollection("favorites")
+                            }
+                        }
+                        item {
+                            QuickCollectionCard(SafaIconKind.Clock, "الأخيرة", "${vm.recentsResolved().size} أغنية", Modifier.width(138.dp)) {
+                                onOpenCollection("recents")
+                            }
+                        }
+                        item {
+                            QuickCollectionCard(SafaIconKind.Eq, "الأكثر استماعًا", "تشغيلاتك", Modifier.width(138.dp)) {
+                                onOpenCollection("top")
+                            }
+                        }
+                        item {
+                            QuickCollectionCard(SafaIconKind.Hidden, "المخفيّة", "${vm.hiddenResolved().size} أغنية", Modifier.width(138.dp)) {
+                                onOpenCollection("hidden")
+                            }
+                        }
                     }
                 }
             }
@@ -273,6 +268,12 @@ fun MusicLibraryScreen(
                                 fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { vm.playShuffled(tracks); onGoNowPlaying() }) {
+                                SafaGlyph(SafaIconKind.Shuffle, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                                Spacer(Modifier.width(5.dp))
+                                Text("تشغيل عشوائي", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                     items(tracks, key = { it.id }) { track ->
@@ -312,12 +313,14 @@ fun MusicLibraryScreen(
                                 onGoNowPlaying()
                             },
                             onToggleFav = { vm.toggleFavorite(track.id) },
-                            onOpenSafa = { onOpenSafa(track) },
+                            onHide = {
+                                vm.toggleHidden(track.id)
+                                android.widget.Toast.makeText(context, "اتخفت من المكتبة بس — رجّعها من «المخفيّة»", android.widget.Toast.LENGTH_SHORT).show()
+                            },
                             onAddToPlaylist = { pl -> vm.addTrackToPlaylist(pl.id, track.id) },
                             onCreatePlaylist = { name ->
-                                vm.createPlaylist(name)
-                                val created = vm.uiState.value.playlists.firstOrNull { it.name == name.trim() }
-                                if (created != null) vm.addTrackToPlaylist(created.id, track.id)
+                                val created = vm.createPlaylist(name)
+                                vm.addTrackToPlaylist(created.id, track.id)
                             },
                             onShare = { shareTrack(context, track) }
                         )
@@ -328,8 +331,8 @@ fun MusicLibraryScreen(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            "استخدم Sound ASO وصَفا بس مع الأغاني اللي عندك حقوق استخدامها.",
-            fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f),
+            "الإخفاء ينظّم مكتبتك فقط — ولا يحذف أي ملف من الجهاز.",
+            fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f),
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
         )
     }
@@ -406,7 +409,7 @@ private fun TrackRow(
     onAddToQueue: () -> Unit = {},
     onRadio: () -> Unit = {},
     onToggleFav: () -> Unit,
-    onOpenSafa: () -> Unit,
+    onHide: () -> Unit,
     onAddToPlaylist: (Playlist) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onShare: () -> Unit
@@ -517,8 +520,8 @@ private fun TrackRow(
                         onClick = { menuOpen = false; showAddDialog = true }
                     )
                     DropdownMenuItem(
-                        text = { Text("إزالة الموسيقى بصَفا — الصوت بس") },
-                        onClick = { menuOpen = false; onOpenSafa() }
+                        text = { Text("إخفاء من المكتبة (بدون حذف)") },
+                        onClick = { menuOpen = false; onHide() }
                     )
                     DropdownMenuItem(
                         text = { Text("مشاركة") },
@@ -529,52 +532,14 @@ private fun TrackRow(
         }
     }
 
-    // حوار إضافة لقائمة
     if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("إضافة لقائمة تشغيل", fontWeight = FontWeight.Black) },
-            text = {
-                Column {
-                    if (playlists.isEmpty()) {
-                        Text(
-                            "لسه مفيش قوائم تشغيل. اعمل أول قائمة دلوقتي:",
-                            fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f)
-                        )
-                    } else {
-                        playlists.forEach { pl ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onAddToPlaylist(pl)
-                                        showAddDialog = false
-                                    }
-                                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SafaGlyph(SafaIconKind.MusicNote, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(pl.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    Text("${pl.trackIds.size} أغنية", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    TextButton(onClick = {
-                        showAddDialog = false
-                        showCreateDialog = true
-                    }) {
-                        SafaGlyph(SafaIconKind.Add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
-                        Spacer(Modifier.width(6.dp))
-                        Text("قائمة جديدة بهذه الأغنية", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("إغلاق") } },
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
+        PlaylistPickerDialog(
+            playlists = playlists,
+            title = "إضافة الأغنية لقائمة تشغيل",
+            createLabel = "قائمة جديدة بهذه الأغنية",
+            onPick = { playlist -> onAddToPlaylist(playlist); showAddDialog = false },
+            onCreateNew = { showAddDialog = false; showCreateDialog = true },
+            onDismiss = { showAddDialog = false }
         )
     }
 

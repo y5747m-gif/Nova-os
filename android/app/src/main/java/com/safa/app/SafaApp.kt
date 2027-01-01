@@ -1,7 +1,6 @@
 package com.safa.app
 
 import android.app.Application
-import com.safa.app.data.Notifications
 import com.safa.app.data.PlayerNotifier
 import com.safa.app.ui.PlayerHolder
 
@@ -12,7 +11,6 @@ import com.safa.app.ui.PlayerHolder
 class SafaApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        Notifications.ensureChannel(this)
         PlayerNotifier.ensureChannel(this)
         PlayerHolder.init(this)
     }
