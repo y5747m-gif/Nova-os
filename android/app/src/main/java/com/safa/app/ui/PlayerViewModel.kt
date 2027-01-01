@@ -6,10 +6,12 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.safa.app.data.ArtworkLoader
 import com.safa.app.data.EqState
+import com.safa.app.data.HiddenTrackRules
 import com.safa.app.data.MusicLibrary
 import com.safa.app.data.MusicTrack
 import com.safa.app.data.Playlist
@@ -39,6 +41,8 @@ data class PlayerUiState(
     val searchQuery: String = "",
     val sortMode: SortMode = SortMode.RECENT,
     val favorites: Set<Long> = emptySet(),
+    /** مخفية من واجهات المكتبة فقط، من غير حذف الملف من الجهاز. */
+    val hiddenIds: Set<Long> = emptySet(),
     val playlists: List<Playlist> = emptyList(),
     val recents: List<Long> = emptyList(),
     val playCounts: Map<Long, Int> = emptyMap(),
@@ -87,6 +91,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val playerState: StateFlow<EngineState> get() = engineRef.state
 
     private var byId: Map<Long, MusicTrack> = emptyMap()
+    // ملف مشارك من تطبيق آخر، لا نضيفه لمكتبة MediaStore أو للكاش.
+    private var sharedTrack: MusicTrack? = null
 
     private val _uiState = MutableStateFlow(
         PlayerUiState(
@@ -94,6 +100,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 byId = list.associateBy { it.id }
             },
             favorites = PlayerStore.loadFavorites(app),
+            hiddenIds = PlayerStore.loadHiddenIds(app),
             playlists = PlayerStore.loadPlaylists(app),
             recents = PlayerStore.loadRecents(app),
             playCounts = PlayerStore.playCounts(app),
@@ -137,16 +144,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val scanned = try {
                 MusicLibrary.scan(app)
             } catch (_: Exception) {
-                emptyList()
+                null // خطأ في القراءة، مش مكتبة فارغة: احتفظ بالكاش السابق
             }
-            if (scanned.isNotEmpty()) {
-                MusicLibrary.saveCache(app, scanned)
-            }
+            if (scanned != null) MusicLibrary.saveCache(app, scanned)
             withContext(Dispatchers.Main) {
-                // لو المسح رجّع فاضي (خطأ مؤقت) وما عندنا كاش، ما نمسحش اللي عندنا
-                val finalTracks = if (scanned.isEmpty() && _uiState.value.tracks.isNotEmpty()) {
-                    _uiState.value.tracks
-                } else scanned
+                // لو المستخدم شال كل الملفات فعلاً، القائمة والكاش لازم يفضوا؛ عند خطأ القراءة فقط نحتفظ بالكاش.
+                val finalTracks = scanned ?: _uiState.value.tracks
                 byId = finalTracks.associateBy { it.id }
                 _uiState.update {
                     it.copy(
@@ -171,9 +174,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun filteredTracks(): List<MusicTrack> {
         val st = _uiState.value
         val q = st.searchQuery.trim().lowercase()
-        var list = if (q.isEmpty()) st.tracks else st.tracks.filter { it.searchKey.contains(q) }
+        var list = st.tracks.filter { it.id !in st.hiddenIds && (q.isEmpty() || it.searchKey.contains(q)) }
         list = when (st.sortMode) {
-            SortMode.RECENT -> list.sortedByDescending { it.dateAddedSec }
+            SortMode.RECENT -> list // MediaStore والكاش مرتبَين حسب تاريخ الإضافة مسبقاً
             SortMode.TITLE -> list.sortedBy { it.title.lowercase() }
             SortMode.ARTIST -> list.sortedBy { it.artist.lowercase() }
             SortMode.LONGEST -> list.sortedByDescending { it.durationMs }
@@ -182,7 +185,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return list
     }
 
-    fun trackById(id: Long): MusicTrack? = byId[id]
+    fun trackById(id: Long): MusicTrack? = byId[id] ?: sharedTrack?.takeIf { it.id == id }
 
     // ----------------------------------------------------------------------
     // التشغيل
@@ -193,6 +196,37 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playQueue(queue: List<MusicTrack>, startTrack: MusicTrack) {
         engineRef.setQueue(queue, startTrack.id, autoplay = true)
+    }
+
+    /** تشغيل عشوائي فوري للمكتبة/القائمة الظاهرة، بدون تغيير تفضيل Shuffle الدائم. */
+    fun playShuffled(tracks: List<MusicTrack>) {
+        val order = tracks.shuffled()
+        order.firstOrNull()?.let { engineRef.setQueue(order, it.id, autoplay = true) }
+    }
+
+    /** تشغيل ملف مشارك من تطبيق آخر من URI مباشرة؛ لا يستورد الملف أو يخزّنه. */
+    fun playSharedUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val displayName = try {
+                app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            } catch (_: Exception) { null }
+            val title = displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                ?: "ملف صوت مشارك"
+            val known = _uiState.value.tracks.firstOrNull { it.uri == uri }
+            val track = known ?: MusicTrack(
+                id = -2L - (uri.hashCode().toLong() and 0xffffffffL),
+                title = title, artist = "ملف مشارك", album = "", albumId = -1L,
+                durationMs = 0L, uri = uri
+            )
+            withContext(Dispatchers.Main) {
+                sharedTrack = if (known == null) track else null
+                engineRef.setQueue(listOf(track), track.id, autoplay = true)
+            }
+        }
     }
 
     private fun recordPlay(trackId: Long) {
@@ -215,31 +249,73 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun isFavorite(trackId: Long): Boolean = _uiState.value.favorites.contains(trackId)
 
-    fun favoritesResolved(): List<MusicTrack> =
-        _uiState.value.tracks.filter { _uiState.value.favorites.contains(it.id) }
+    fun favoritesResolved(): List<MusicTrack> {
+        val st = _uiState.value
+        return st.tracks.filter { it.id in st.favorites && it.id !in st.hiddenIds }
             .sortedBy { it.title.lowercase() }
+    }
 
-    fun recentsResolved(): List<MusicTrack> =
-        _uiState.value.recents.mapNotNull { byId[it] }
+    fun recentsResolved(): List<MusicTrack> {
+        val hidden = _uiState.value.hiddenIds
+        return _uiState.value.recents.mapNotNull { byId[it]?.takeIf { t -> t.id !in hidden } }
+    }
 
     fun mostPlayedResolved(limit: Int = 10): List<MusicTrack> {
-        val counts = _uiState.value.playCounts
-        return _uiState.value.tracks
-            .filter { (counts[it.id] ?: 0) > 0 }
-            .sortedByDescending { counts[it.id] ?: 0 }
+        val st = _uiState.value
+        return st.tracks
+            .filter { it.id !in st.hiddenIds && (st.playCounts[it.id] ?: 0) > 0 }
+            .sortedByDescending { st.playCounts[it.id] ?: 0 }
             .take(limit)
+    }
+
+    /** قسم مخصّص لاستعادة المخفي. الملفات والقوائم الأصلية لا تتغير. */
+    fun hiddenResolved(): List<MusicTrack> {
+        val hidden = _uiState.value.hiddenIds
+        return _uiState.value.tracks.filter { it.id in hidden }
+    }
+
+    fun toggleHidden(trackId: Long) {
+        if (trackId !in byId) return // الملفات المشاركة من خارج المكتبة لا تُخفى بالخطأ
+        val hidden = _uiState.value.hiddenIds
+        val next = if (trackId in hidden) hidden - trackId else hidden + trackId
+        PlayerStore.saveHiddenIds(app, next)
+        _uiState.update { it.copy(hiddenIds = next) }
+        // لا نقطّع الأغنية الحالية، لكن لا نعيد تشغيل المخفي تلقائياً من الطابور.
+        if (trackId in next && engineRef.state.value.currentTrackId != trackId) {
+            engineRef.removeFromQueue(trackId)
+        }
+    }
+
+    /** تحديد متعدد: لو كل المحدد مخفي نظهره، وإلا نخفيه كله. يرجع true عند الإخفاء. */
+    fun toggleHiddenSelected(): Boolean {
+        val st = _uiState.value
+        val ids = st.selectedIds.filterTo(mutableSetOf()) { it in byId }
+        if (ids.isEmpty()) return false
+        val hide = !st.hiddenIds.containsAll(ids)
+        val next = HiddenTrackRules.toggleSelected(st.hiddenIds, ids)
+        PlayerStore.saveHiddenIds(app, next)
+        _uiState.update { it.copy(hiddenIds = next, selectedIds = emptySet()) }
+        if (hide) ids.filter { it != engineRef.state.value.currentTrackId }
+            .forEach { engineRef.removeFromQueue(it) }
+        return hide
     }
 
     // ----------------------------------------------------------------------
     // قوائم التشغيل
     // ----------------------------------------------------------------------
-    fun createPlaylist(name: String) {
-        PlayerStore.createPlaylist(app, name)
+    fun createPlaylist(name: String): Playlist {
+        val created = PlayerStore.createPlaylist(app, name)
         refreshPlaylists()
+        return created
     }
 
     fun deletePlaylist(playlistId: String) {
         PlayerStore.deletePlaylist(app, playlistId)
+        refreshPlaylists()
+    }
+
+    fun renamePlaylist(playlistId: String, name: String) {
+        PlayerStore.renamePlaylist(app, playlistId, name)
         refreshPlaylists()
     }
 
@@ -257,8 +333,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(playlists = PlayerStore.loadPlaylists(app)) }
     }
 
-    fun playlistTracks(playlist: Playlist): List<MusicTrack> =
-        playlist.trackIds.mapNotNull { byId[it] }
+    fun playlistTracks(playlist: Playlist): List<MusicTrack> {
+        val hidden = _uiState.value.hiddenIds
+        return HiddenTrackRules.visibleIds(playlist.trackIds, hidden).mapNotNull { byId[it] }
+    }
 
     // ----------------------------------------------------------------------
     // وحدة تحكم الصوت
@@ -459,7 +537,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // المجلدات على الجهاز (تصفح بالمجلد — ميزة المشغّلات المدفوعة)
     // ----------------------------------------------------------------------
     fun foldersResolved(): List<FolderInfo> {
-        val groups = _uiState.value.tracks.groupBy { t ->
+        val hidden = _uiState.value.hiddenIds
+        val groups = _uiState.value.tracks.filter { it.id !in hidden }.groupBy { t ->
             t.path?.substringBeforeLast('/', "")?.ifBlank { "" } ?: ""
         }
         return groups.map { (dir, ts) ->
@@ -475,7 +554,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // راديو «أغاني زي دي» — نفس الفنان والألبوم والأكثر تشغيلاً
     // ----------------------------------------------------------------------
     fun similarTo(track: MusicTrack, limit: Int = 25): List<MusicTrack> {
-        val all = _uiState.value.tracks
+        val all = _uiState.value.tracks.filter { it.id !in _uiState.value.hiddenIds }
         val sameArtist = all.filter { it.id != track.id && it.artist == track.artist }
             .shuffled().take(12)
         val sameAlbum = all.filter {
@@ -547,6 +626,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 favorites = PlayerStore.loadFavorites(app),
+                hiddenIds = PlayerStore.loadHiddenIds(app),
                 playlists = PlayerStore.loadPlaylists(app),
                 recents = PlayerStore.loadRecents(app),
                 playCounts = PlayerStore.playCounts(app),
@@ -662,6 +742,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 tracks = remaining,
                 selectedIds = it.selectedIds - ids,
                 favorites = PlayerStore.loadFavorites(app),
+                hiddenIds = PlayerStore.loadHiddenIds(app),
                 playlists = PlayerStore.loadPlaylists(app),
                 recents = PlayerStore.loadRecents(app),
                 playCounts = PlayerStore.playCounts(app)

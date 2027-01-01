@@ -41,7 +41,7 @@ enum class SafaIconKind {
     Share, Volume, VolumeOff, Queue, Mic, Download, More,
     Back, Close, Search, Home, MusicNote, Album, Person,
     Sliders, Moon, Sun, Eq, Cast, Clock, Headphones,
-    Image, Check, Delete, Info, Refresh, Add,
+    Image, Check, Delete, Info, Refresh, Add, Hidden, Visible,
     ChevronUp, ChevronDown, Folder, Upload, Radio
 }
 
@@ -403,6 +403,17 @@ private fun DrawScope.drawGlyph(kind: SafaIconKind, brush: Brush) {
             drawPath(body, brush, style = stroke)
             line(10f, 10.2f, 10.3f, 17f, 1.8f)
             line(14f, 10.2f, 13.7f, 17f, 1.8f)
+        }
+        SafaIconKind.Hidden, SafaIconKind.Visible -> {
+            val eye = Path().apply {
+                moveTo(2.8f, 12f)
+                quadraticBezierTo(12f, 2.4f, 21.2f, 12f)
+                quadraticBezierTo(12f, 21.6f, 2.8f, 12f)
+                close()
+            }
+            drawPath(eye, brush, style = stroke)
+            drawCircle(brush, 2.8f, Offset(12f, 12f), style = stroke)
+            if (kind == SafaIconKind.Hidden) line(4f, 20f, 20f, 4f, 2.4f)
         }
         SafaIconKind.Info -> {
             drawCircle(brush, 8.5f, Offset(12f, 12f), style = stroke)

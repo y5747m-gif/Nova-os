@@ -142,8 +142,7 @@ class PlayerEngine(private val appContext: Context) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorRetryCount = 0
-                    ensureEffects()
-                    applyEq(lastEq)
+                    applyEq(lastEq) // المؤثرات تُنشأ فقط إن كانت مفعّلة أو واجهة الفيجوالايزر مفتوحة
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     // القائمة خلصت فعلاً (بدون تكرار) — نشيل الإشعار والخدمة الأمامية
@@ -561,22 +560,25 @@ class PlayerEngine(private val appContext: Context) {
     private fun ensureEffects() {
         val sid = runCatching { player.audioSessionId }.getOrDefault(0)
         if (sid == 0) return
-        if (equalizer == null) {
-            equalizer = try { Equalizer(0, sid) } catch (_: Exception) { null }
+        if (lastEq.enabled) {
+            if (equalizer == null) {
+                equalizer = try { Equalizer(0, sid) } catch (_: Exception) { null }
+            }
+            if (bassBoost == null) {
+                bassBoost = try { BassBoost(0, sid) } catch (_: Exception) { null }
+            }
+            if (virtualizer == null) {
+                virtualizer = try { Virtualizer(0, sid) } catch (_: Exception) { null }
+            }
+            if (loudnessEnhancer == null) {
+                loudnessEnhancer = try { LoudnessEnhancer(sid) } catch (_: Exception) { null }
+            }
         }
-        if (bassBoost == null) {
-            bassBoost = try { BassBoost(0, sid) } catch (_: Exception) { null }
-        }
-        if (virtualizer == null) {
-            virtualizer = try { Virtualizer(0, sid) } catch (_: Exception) { null }
-        }
-        if (loudnessEnhancer == null) {
-            loudnessEnhancer = try { LoudnessEnhancer(sid) } catch (_: Exception) { null }
-        }
-        if (visualizer == null) {
+        // ما نفتحش جلسة التقاط FFT إلا أثناء ظهور شاشة المشغّل، وبحجم خفيف.
+        if (visualizerWanted && visualizer == null) {
             visualizer = try {
                 Visualizer(sid).apply {
-                    captureSize = Visualizer.getCaptureSizeRange()[1]
+                    captureSize = Visualizer.getCaptureSizeRange()[0]
                     setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                         override fun onWaveFormDataCapture(v: Visualizer, bytes: ByteArray, samplingRate: Int) {
                             // نحتاج FFT فقط للفيجوالايزر
@@ -599,10 +601,11 @@ class PlayerEngine(private val appContext: Context) {
     /** تفعيل/تعطيل الفيجوالايزر (من الواجهة حسب ظهورها). */
     fun setVisualizerActive(active: Boolean) {
         visualizerWanted = active
-        ensureEffects()
+        if (active) ensureEffects()
         try {
             visualizer?.enabled = active
         } catch (_: Exception) { }
+        if (!active) lastFft = null
     }
 
     /**
@@ -682,9 +685,15 @@ class PlayerEngine(private val appContext: Context) {
     private fun startPositionLoop() {
         scope.launch {
             while (true) {
-                delay(250)
+                val nearTimerEnd = sleepDeadlineMs > 0 &&
+                    sleepDeadlineMs - System.currentTimeMillis() < 5_000L
+                delay(when {
+                    player.isPlaying && (_state.value.crossfade || nearTimerEnd) -> 250L
+                    player.isPlaying -> 500L
+                    else -> 1_000L
+                })
                 val dur = player.duration
-                val pos = player.currentPosition
+                val pos = player.currentPosition.coerceAtLeast(0L)
                 handleFades(pos, dur)
                 val sleepRemaining = if (sleepDeadlineMs > 0) {
                     (sleepDeadlineMs - System.currentTimeMillis()).coerceAtLeast(0L)
@@ -695,13 +704,20 @@ class PlayerEngine(private val appContext: Context) {
                     player.volume = 1f
                     wasFaded = false
                 }
-                _state.update {
-                    it.copy(
-                        positionMs = pos.coerceAtLeast(0L),
-                        durationMs = if (dur > 0) dur else it.durationMs,
-                        isPlaying = player.isPlaying,
-                        sleepRemainingMs = sleepRemaining
-                    )
+                // أثناء الوقوف ما نوقظش الواجهة/البطارية لو لم يتغير شيء.
+                val playing = player.isPlaying
+                val old = _state.value
+                if (old.positionMs != pos || (dur > 0 && old.durationMs != dur) ||
+                    old.isPlaying != playing || old.sleepRemainingMs != sleepRemaining
+                ) {
+                    _state.update {
+                        it.copy(
+                            positionMs = pos,
+                            durationMs = if (dur > 0) dur else it.durationMs,
+                            isPlaying = playing,
+                            sleepRemainingMs = sleepRemaining
+                        )
+                    }
                 }
             }
         }

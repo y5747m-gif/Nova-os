@@ -30,7 +30,7 @@ data class EqState(
 /**
  * بيانات مشغّل Sound ASO المحلية: مفضلة، قوائم تشغيل، عدادات تشغيل،
  * أخيرًا استُمع، إعدادات الصوت، الخلفية، وتفضيلات التشغيل — كلها JSON
- * في SharedPreferences (نفس نمط HistoryStore).
+ * في SharedPreferences؛ الملفات الصوتية نفسها لا يُغيّرها التخزين.
  */
 object PlayerStore {
     private const val PREFS = "safa_player"
@@ -56,6 +56,24 @@ object PlayerStore {
         val arr = JSONArray()
         favs.forEach { arr.put(it) }
         prefs(context).edit().putString("favorites", arr.toString()).apply()
+    }
+
+    // الإخفاء خاص بالمكتبة داخل التطبيق؛ لا يمس ملفات الصوت أو القوائم المحفوظة.
+    // نخزن MediaStore IDs بنفس طريقة المفضلة، وندخلها في النسخة الاحتياطية.
+    fun loadHiddenIds(context: Context): Set<Long> {
+        val raw = prefs(context).getString("hidden_ids", null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.optLong(i)) }
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun saveHiddenIds(context: Context, ids: Set<Long>) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        prefs(context).edit().putString("hidden_ids", arr.toString()).apply()
     }
 
     /** يقلب حالة المفضلة ويرجع الحالة الجديدة. */
@@ -126,6 +144,14 @@ object PlayerStore {
         savePlaylists(context, loadPlaylists(context).filter { it.id != playlistId })
     }
 
+    fun renamePlaylist(context: Context, playlistId: String, name: String) {
+        val newName = name.trim().take(64)
+        if (newName.isBlank()) return
+        savePlaylists(context, loadPlaylists(context).map { p ->
+            if (p.id == playlistId) p.copy(name = newName) else p
+        })
+    }
+
     /** إضافة أغنية — بترجع القائمة المحدثة، والأغنية ما بتتكررش. */
     fun addToPlaylist(context: Context, playlistId: String, trackId: Long): List<Playlist> {
         val updated = loadPlaylists(context).map { p ->
@@ -162,6 +188,7 @@ object PlayerStore {
     fun removeTracks(context: Context, ids: Set<Long>) {
         if (ids.isEmpty()) return
         saveFavorites(context, loadFavorites(context) - ids)
+        saveHiddenIds(context, loadHiddenIds(context) - ids)
         savePlaylists(context, loadPlaylists(context).map { p ->
             p.copy(trackIds = p.trackIds.filter { it !in ids })
         })
@@ -364,8 +391,8 @@ object PlayerStore {
     // ملف JSON واحد بيتنقل بين الهواتف أو بيتخزن في Drive/فلاشة.
     // ----------------------------------------------------------------------
     private val backupStringKeys = listOf(
-        "favorites", "playlists", "play_counts", "recents", "eq_state",
-        "theme_id", "wallpaper"
+        "favorites", "playlists", "play_counts", "recents", "hidden_ids",
+        "eq_state", "theme_id", "wallpaper"
     )
 
     fun exportBackup(context: Context): String {

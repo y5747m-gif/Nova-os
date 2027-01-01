@@ -65,6 +65,7 @@ fun SelectionActionBar(vm: PlayerViewModel) {
     val count = selected.size
     val allSelected = state.selectionScope.isNotEmpty() && selected.containsAll(state.selectionScope)
     val allFav = vm.selectedTracks().let { list -> list.isNotEmpty() && list.all { vm.isFavorite(it.id) } }
+    val allHidden = selected.all { it in state.hiddenIds }
 
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
@@ -147,6 +148,10 @@ fun SelectionActionBar(vm: PlayerViewModel) {
             val actions = buildList {
                 add(SelectionAction("الكل", SafaIconKind.Check, selectable = !allSelected) { vm.selectAllInScope() })
                 add(SelectionAction(if (allFav) "إزالة المفضلة" else "مفضلة", SafaIconKind.Favorite) { vm.favoriteSelected() })
+                add(SelectionAction(if (allHidden) "إظهار الأغاني" else "إخفاء الأغاني", if (allHidden) SafaIconKind.Visible else SafaIconKind.Hidden) {
+                    val hidden = vm.toggleHiddenSelected()
+                    toast(if (hidden) "الأغاني اتخفت من المكتبة فقط — ملفاتك ما اتمسحتش" else "الأغاني رجعت للمكتبة")
+                })
                 add(SelectionAction("لقائمة تشغيل", SafaIconKind.Add) { showPlaylistPicker = true })
                 add(SelectionAction("تشغيل التالي", SafaIconKind.Next) {
                     vm.queueSelected(playNext = true)
@@ -170,7 +175,8 @@ fun SelectionActionBar(vm: PlayerViewModel) {
     if (showPlaylistPicker) {
         PlaylistPickerDialog(
             playlists = state.playlists,
-            count = count,
+            title = "إضافة $count أغنية لقائمة تشغيل",
+            createLabel = "قائمة جديدة بالأغاني دي",
             onPick = { pl: Playlist ->
                 vm.addSelectedToPlaylist(pl.id)
                 showPlaylistPicker = false
@@ -273,55 +279,6 @@ private fun SelectionChip(action: SelectionAction) {
             maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
-}
-
-@Composable
-private fun PlaylistPickerDialog(
-    playlists: List<Playlist>,
-    count: Int,
-    onPick: (Playlist) -> Unit,
-    onCreateNew: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("إضافة $count أغنية لقائمة تشغيل", fontWeight = FontWeight.Black) },
-        text = {
-            Column {
-                if (playlists.isEmpty()) {
-                    Text(
-                        "لسه مفيش قوائم تشغيل. اعمل أول قائمة دلوقتي:",
-                        fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f)
-                    )
-                } else {
-                    playlists.forEach { pl ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .clickable { onPick(pl) }
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SafaGlyph(SafaIconKind.MusicNote, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(pl.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                Text("${pl.trackIds.size} أغنية", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                TextButton(onClick = onCreateNew) {
-                    SafaGlyph(SafaIconKind.Add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
-                    Spacer(Modifier.width(6.dp))
-                    Text("قائمة جديدة بالأغاني دي", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LocalSurfaceAlpha.current)
-    )
 }
 
 private fun runDelete(vm: PlayerViewModel, launch: (IntentSenderRequest) -> Unit, toast: (String) -> Unit) {
