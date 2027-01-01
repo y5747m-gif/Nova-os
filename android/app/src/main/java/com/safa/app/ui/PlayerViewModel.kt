@@ -22,6 +22,7 @@ import com.safa.app.data.Playlist
 import com.safa.app.data.PlayerStore
 import com.safa.app.data.RemixDeck
 import com.safa.app.data.RemixEngine
+import com.safa.app.data.RemixEvent
 import com.safa.app.data.RemixHolder
 import com.safa.app.data.RemixPreset
 import com.safa.app.data.RemixStore
@@ -885,6 +886,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         remixEngineRef.applyPreset(preset) { id -> trackById(id) }
 
     fun saveRemixPreset(name: String): RemixPreset = remixEngineRef.saveCurrentAsPreset(name)
+
+    /**
+     * حركة الريمكس المتاحة للتصدير (بادّات/لوب/فيدرات/سرعات). بترجع تسجيل
+     * الجلسة الحالية؛ ولو مفيش تسجيل، بترجع حركة آخر بريست مفتوح.
+     */
+    fun remixEventsForExport(): List<RemixEvent> {
+        val recorded = remixEngineRef.recordedEvents()
+        if (recorded.isNotEmpty()) return recorded
+        val autosave = RemixStore.loadAutosave(app) ?: return emptyList()
+        return RemixStore.parseEvents(autosave.eventsJson)
+    }
 
     fun remixPresets(): List<RemixPreset> = RemixStore.loadPresets(app)
 

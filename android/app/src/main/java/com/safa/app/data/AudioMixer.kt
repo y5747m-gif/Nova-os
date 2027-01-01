@@ -55,10 +55,19 @@ data class MixOptions(
     /** 0.5..2 — تغيير السرعة (مع النبرة زي الفينيل) */
     val rateA: Float = 1f,
     val rateB: Float = 1f,
+    /** الماستر العام للاستوديو (بيتطبّق في مسار الحركة وفي المسار الثابت). */
+    val master: Float = 1f,
     val sampleRate: Int = 44_100,
     val channels: Int = 2,
-    val bitrate: Int = 192_000
-)
+    val bitrate: Int = 192_000,
+    /**
+     * حركة مسجّلة (بادّات / لوب / سيك / فيدرات / سرعات / تشغيل وإيقاف) بتتطبّق
+     * على PCM وقت المزج، فالباكدّات بتتسمع في الملف. فاضية = مزج ثابت زي الأول.
+     */
+    val automation: List<RemixEvent> = emptyList()
+) {
+    val hasAutomation: Boolean get() = automation.isNotEmpty()
+}
 
 /** حساب نقي لخطة المزج — بيتختبر لوحده بدون أندرويد. */
 object MixMath {
@@ -141,8 +150,9 @@ object MixMath {
         durationMs: Long
     ): Pair<Float, Float> {
         val (a, b) = envelope(options.transition, options.crossfadeMs, positionMs, durationMs)
-        return (a * options.gainA.coerceIn(0f, 1f)).coerceIn(0f, 1f) to
-            (b * options.gainB.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+        val master = options.master.coerceIn(0f, 1f)
+        return (a * options.gainA.coerceIn(0f, 1f) * master).coerceIn(0f, 1f) to
+            (b * options.gainB.coerceIn(0f, 1f) * master).coerceIn(0f, 1f)
     }
 
     fun outputFrames(durationMs: Long, sampleRate: Int): Long {
@@ -249,9 +259,51 @@ class AudioMixer(private val context: Context) {
                 requestedMs > spaceMaxMs -> spaceMaxMs
                 else -> spaceMaxMs
             }
-            val limitMs = plannedMs + DECODE_MARGIN_MS
-            val limitFramesA = (limitMs * effective.rateA).toLong() * sampleRate / 1000L
-            val limitFramesB = (limitMs * effective.rateB).toLong() * sampleRate / 1000L
+            // الحركة المسجّلة (بادّات/لوب/فيدرات/سرعات) بتتحوّل لخط زمني هنا
+            // مرة واحدة، وبعدها بنعرف أطول مكان في الأغنية هنقرأه بالظبط.
+            val timelineA = if (effective.hasAutomation && trackA != null) {
+                RemixAutomation.deckTimeline(
+                    events = effective.automation,
+                    deck = RemixDeck.A,
+                    durationMs = plannedMs,
+                    defaultRate = effective.rateA,
+                    defaultVolume = 1f,
+                    trackDurationMs = metaA
+                )
+            } else {
+                null
+            }
+            val timelineB = if (effective.hasAutomation && trackB != null) {
+                RemixAutomation.deckTimeline(
+                    events = effective.automation,
+                    deck = RemixDeck.B,
+                    durationMs = plannedMs,
+                    defaultRate = effective.rateB,
+                    defaultVolume = 1f,
+                    trackDurationMs = metaB
+                )
+            } else {
+                null
+            }
+            val globalTimeline = if (effective.hasAutomation) {
+                RemixAutomation.globalTimeline(
+                    events = effective.automation,
+                    durationMs = plannedMs,
+                    defaultCrossfader = 0.5f,
+                    defaultMaster = effective.master
+                )
+            } else {
+                null
+            }
+
+            // مدة فك الترميز: أطول مكان الحركة هتقرأه، ومحدودة بميزانية المساحة
+            // (لو الحركة فيها سيك لآخر أغنية طويلة، منفكّش الأغنية كلها).
+            val decodeMsA = (timelineA?.requiredSourceMs ?: (plannedMs * effective.rateA).toLong())
+                .coerceIn(plannedMs, spaceMaxMs)
+            val decodeMsB = (timelineB?.requiredSourceMs ?: (plannedMs * effective.rateB).toLong())
+                .coerceIn(plannedMs, spaceMaxMs)
+            val limitFramesA = (decodeMsA + DECODE_MARGIN_MS) * sampleRate / 1000L
+            val limitFramesB = (decodeMsB + DECODE_MARGIN_MS) * sampleRate / 1000L
             if (plannedMs < requestedMs && requestedMs > 0L) {
                 onProgress(
                     MixProgress(
@@ -289,7 +341,12 @@ class AudioMixer(private val context: Context) {
             if (durationMs <= 0L) throw MixException("الأغاني اللي على اللوحات مدتها صفر أو مش قابلة للقراءة.")
 
             // ---------- 2) المزج ----------
-            onProgress(MixProgress("بنمزج اللوحتين…", 56))
+            val mixingLabel = if (timelineA != null || timelineB != null) {
+                "بنمزج اللوحتين والباكدّات…"
+            } else {
+                "بنمزج اللوحتين…"
+            }
+            onProgress(MixProgress(mixingLabel, 56))
             val mixedFrames = mixToPcm(
                 pcmA = pcmA.takeIf { framesA > 0L },
                 framesA = framesA,
@@ -301,9 +358,12 @@ class AudioMixer(private val context: Context) {
                 durationMs = durationMs,
                 sampleRate = sampleRate,
                 channels = channels,
-                options = effective
+                options = effective,
+                timelineA = timelineA,
+                timelineB = timelineB,
+                globalTimeline = globalTimeline
             ) { fraction ->
-                onProgress(MixProgress("بنمزج اللوحتين…", 56 + (fraction * 20).toInt()))
+                onProgress(MixProgress(mixingLabel, 56 + (fraction * 20).toInt()))
             }
             throwIfCancelled()
             if (mixedFrames <= 0L) {
@@ -511,6 +571,9 @@ class AudioMixer(private val context: Context) {
         sampleRate: Int,
         channels: Int,
         options: MixOptions,
+        timelineA: DeckTimeline? = null,
+        timelineB: DeckTimeline? = null,
+        globalTimeline: GlobalTimeline? = null,
         onFraction: (Float) -> Unit
     ): Long {
         val totalFrames = MixMath.outputFrames(durationMs, sampleRate)
@@ -528,13 +591,35 @@ class AudioMixer(private val context: Context) {
         try {
             var nextReport = 0L
             var index = 0L
+            val automated = timelineA != null || timelineB != null
             while (index < totalFrames) {
                 throwIfCancelled()
                 val positionMs = index * 1000L / sampleRate
-                val (gainA, gainB) = MixMath.appliedGains(options, positionMs, durationMs)
+                val positionMsD = index * 1000.0 / sampleRate
 
-                val sourceA = MixMath.sourcePosition(index, rateA)
-                val sourceB = MixMath.sourcePosition(index, rateB)
+                // مكان كل لوحة: من الحركة المسجّلة (لوب/بادّات/سيك/سرعة) أو خطّي
+                val momentA = timelineA?.momentAt(positionMsD)
+                val momentB = timelineB?.momentAt(positionMsD)
+                val sourceA = momentA?.let { it.positionMs * sampleRate / 1000.0 }
+                    ?: MixMath.sourcePosition(index, rateA)
+                val sourceB = momentB?.let { it.positionMs * sampleRate / 1000.0 }
+                    ?: MixMath.sourcePosition(index, rateB)
+
+                // الأرباح: حركة الفيدرات وقت التسجيل لو موجودة، وإلا إعدادات التصدير
+                val (gainA, gainB) = if (automated) {
+                    RemixAutomation.gains(
+                        options = options,
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        volumeA = if (timelineA?.hasGainAutomation == true) momentA?.gain else null,
+                        volumeB = if (timelineB?.hasGainAutomation == true) momentB?.gain else null,
+                        crossfader = globalTimeline?.crossfaderAt(positionMsD),
+                        master = globalTimeline?.masterAt(positionMsD)
+                    )
+                } else {
+                    MixMath.appliedGains(options, positionMs, durationMs)
+                }
+
                 val aValid = readerA != null && sampleAt(readerA, sourceA, framesA, frameA0, frameA1)
                 val bValid = readerB != null && sampleAt(readerB, sourceB, framesB, frameB0, frameB1)
                 if (!aValid && !bValid) break

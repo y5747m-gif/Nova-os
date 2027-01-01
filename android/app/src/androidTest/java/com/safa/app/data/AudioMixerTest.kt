@@ -73,7 +73,17 @@ class AudioMixerTest {
                 transition = MixTransition.CROSSFADE,
                 crossfadeMs = 1_000L,
                 gainA = 0.9f,
-                gainB = 0.9f
+                gainB = 0.9f,
+                master = 0.95f,
+                // حركة مسجّلة: بَد «نص نبضة» على A + كروسينج للوحة B
+                // لازم المزج يلفّ جوه نافذة اللوب ويطبّق الفيدر في نفس الوقت
+                automation = listOf(
+                    RemixEvent(0L, "bpm", "A", 120f),
+                    RemixEvent(0L, "crossfader", "", 0.25f),
+                    RemixEvent(400L, "pad", "A", 0.5f),
+                    RemixEvent(1_200L, "pad", "A", 0.5f),
+                    RemixEvent(1_800L, "crossfader", "", 0.75f)
+                )
             ),
             onProgress = { progress += it.percent }
         )

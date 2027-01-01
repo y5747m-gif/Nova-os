@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -137,20 +138,25 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
     var exportFullLength by remember { mutableStateOf(true) }
     var exportSeconds by remember { mutableStateOf(60L) }
     var exportCrossfadeSec by remember { mutableStateOf(8L) }
+    // مزج الباكدّات والحركة المسجّلة في مجرى الـPCM وقت التصدير
+    var exportWithMotion by remember { mutableStateOf(true) }
 
     fun currentMixOptions(): MixOptions {
         val deckA = state.deck(RemixDeck.A)
         val deckB = state.deck(RemixDeck.B)
         val master = state.master.coerceIn(0f, 1f)
+        val automation = if (exportWithMotion) vm.remixEventsForExport() else emptyList()
         return MixOptions(
             durationMs = exportSeconds * 1000L,
             fullLength = exportFullLength,
             transition = exportTransition,
             crossfadeMs = exportCrossfadeSec * 1000L,
-            gainA = (deckA.volume * master).coerceIn(0f, 1f),
-            gainB = (deckB.volume * master).coerceIn(0f, 1f),
+            gainA = deckA.volume.coerceIn(0f, 1f),
+            gainB = deckB.volume.coerceIn(0f, 1f),
             rateA = deckA.rate,
-            rateB = deckB.rate
+            rateB = deckB.rate,
+            master = master,
+            automation = automation
         )
     }
 
@@ -651,6 +657,32 @@ fun RemixStudioContent(vm: PlayerViewModel, modifier: Modifier = Modifier) {
                         ) { exportCrossfadeSec = seconds }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+
+                // ---------- مزج الباكدّات والحركة المسجّلة ----------
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Text(
+                            "مزج الباكدّات والحركة",
+                            fontSize = 12.sp, fontWeight = FontWeight.Black,
+                            color = Color.White.copy(alpha = 0.75f)
+                        )
+                    }
+                    Switch(
+                        checked = exportWithMotion && state.eventCount > 0,
+                        onCheckedChange = { exportWithMotion = it },
+                        enabled = state.eventCount > 0
+                    )
+                }
+                Text(
+                    if (state.eventCount > 0) {
+                        "هيتضمّن ${state.eventCount} حركة سجّلتها (بادّات، لوب، سيك، حركة الفيدرات والسرعة) — وقتها في التسجيل بيبقى وقتها في الملف."
+                    } else {
+                        "مفيش حركة مسجّلة. سجّل في الاستوديو الأول (زر التسجيل) عشان الباكدّات تدخل في الملف."
+                    },
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.5f), lineHeight = 16.sp
+                )
                 Spacer(Modifier.height(12.dp))
 
                 if (mixExport.running) {
