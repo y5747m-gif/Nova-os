@@ -63,22 +63,38 @@ import com.safa.app.ui.SafaIconKind
 import com.safa.app.ui.SafaTheme
 import com.safa.app.ui.SelectionActionBar
 import com.safa.app.ui.SettingsScreen
+import com.safa.app.ui.StudioScreen
 import com.safa.app.ui.WallpaperPickerContent
 import com.safa.app.ui.accentVerticalBrush
 
-private enum class Route { LIBRARY, NOW_PLAYING, PLAYLISTS, PLAYLIST_DETAIL, COLLECTION, SETTINGS }
+private enum class Route {
+    LIBRARY, NOW_PLAYING, PLAYLISTS, PLAYLIST_DETAIL, COLLECTION, STUDIO, SETTINGS
+}
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        /** فتح استوديو الريمكس مباشرة (من الويدجت أو الإشعار). */
+        const val EXTRA_OPEN_STUDIO = "extra_open_studio"
+        /** فتح تبويب القوائم مباشرة (من ويدجت الاستوديو). */
+        const val EXTRA_OPEN_PLAYLISTS = "extra_open_playlists"
+    }
+
     // العداد يضمن فتح نفس الملف مرة تانية لو اتشارك مرتين أثناء بقاء التطبيق مفتوحاً.
     private var sharedAudio by mutableStateOf<Pair<Uri, Long>?>(null)
     private var shareNumber = 0L
 
+    /** طلب تنقّل جاي من ويدجت: الاسم + عداد يضمن التنفيذ كل مرة. */
+    private var navRequest by mutableStateOf<Pair<String, Long>?>(null)
+    private var navNumber = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleShareIntent(intent)
+        handleNavigationIntent(intent)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                SoundAsoRoot(sharedAudio)
+                SoundAsoRoot(sharedAudio, navRequest)
             }
         }
     }
@@ -86,6 +102,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShareIntent(intent)
+        handleNavigationIntent(intent)
+    }
+
+    /** اختصارات الويدجت: استوديو الريمكس أو القوائم. */
+    private fun handleNavigationIntent(intent: Intent?) {
+        if (intent == null) return
+        when {
+            intent.getBooleanExtra(EXTRA_OPEN_STUDIO, false) ->
+                navRequest = "studio" to ++navNumber
+            intent.getBooleanExtra(EXTRA_OPEN_PLAYLISTS, false) ->
+                navRequest = "playlists" to ++navNumber
+        }
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -102,7 +130,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SoundAsoRoot(sharedAudio: Pair<Uri, Long>?) {
+private fun SoundAsoRoot(
+    sharedAudio: Pair<Uri, Long>?,
+    navRequest: Pair<String, Long>?
+) {
     val context = LocalContext.current
     val vm: PlayerViewModel = viewModel()
     val ui by vm.uiState.collectAsState()
@@ -137,6 +168,19 @@ private fun SoundAsoRoot(sharedAudio: Pair<Uri, Long>?) {
             vm.playSharedUri(uri)
             bottomTab = Route.NOW_PLAYING
             route = Route.NOW_PLAYING
+        }
+    }
+    // اختصار الويدجت: استوديو الريمكس أو القوائم.
+    LaunchedEffect(navRequest?.second) {
+        when (navRequest?.first) {
+            "studio" -> {
+                bottomTab = Route.STUDIO
+                route = Route.STUDIO
+            }
+            "playlists" -> {
+                bottomTab = Route.PLAYLISTS
+                route = Route.PLAYLISTS
+            }
         }
     }
 
@@ -188,7 +232,8 @@ private fun SoundAsoRoot(sharedAudio: Pair<Uri, Long>?) {
                                 listOf(
                                     Triple(Route.LIBRARY, "الأغاني", SafaIconKind.MusicNote),
                                     Triple(Route.NOW_PLAYING, "المشغّل", SafaIconKind.Play),
-                                    Triple(Route.PLAYLISTS, "القوائم", SafaIconKind.Queue)
+                                    Triple(Route.PLAYLISTS, "القوائم", SafaIconKind.Queue),
+                                    Triple(Route.STUDIO, "الاستوديو", SafaIconKind.Remix)
                                 ).forEach { (tab, label, icon) ->
                                     val selected = when (tab) {
                                         Route.PLAYLISTS -> route in listOf(Route.PLAYLISTS, Route.PLAYLIST_DETAIL, Route.COLLECTION)
@@ -231,7 +276,8 @@ private fun SoundAsoRoot(sharedAudio: Pair<Uri, Long>?) {
                         )
                         Route.NOW_PLAYING -> NowPlayingScreen(
                             vm = vm,
-                            onGoLibrary = { bottomTab = Route.LIBRARY; route = Route.LIBRARY }
+                            onGoLibrary = { bottomTab = Route.LIBRARY; route = Route.LIBRARY },
+                            onOpenStudio = { bottomTab = Route.STUDIO; route = Route.STUDIO }
                         )
                         Route.PLAYLISTS -> PlaylistsScreen(
                             vm = vm,
@@ -248,6 +294,7 @@ private fun SoundAsoRoot(sharedAudio: Pair<Uri, Long>?) {
                             onBack = { route = Route.PLAYLISTS },
                             onGoNowPlaying = { bottomTab = Route.NOW_PLAYING; route = Route.NOW_PLAYING }
                         )
+                        Route.STUDIO -> StudioScreen(vm = vm)
                         Route.SETTINGS -> SettingsScreen(playerVm = vm, onBack = { route = bottomTab })
                     }
                 }

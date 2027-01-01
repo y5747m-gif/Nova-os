@@ -104,7 +104,8 @@ private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 @Composable
 fun NowPlayingScreen(
     vm: PlayerViewModel,
-    onGoLibrary: () -> Unit
+    onGoLibrary: () -> Unit,
+    onOpenStudio: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val engineState by vm.playerState.collectAsState()
@@ -252,6 +253,14 @@ fun NowPlayingScreen(
                         DropdownMenuItem(
                             text = { Text("شغّل أغاني زي دي (راديو)") },
                             onClick = { menuOpen = false; vm.playSimilar(track) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("اعمل ريمكس بالأغنية دي") },
+                            onClick = {
+                                menuOpen = false
+                                vm.startRemixWith(track)
+                                onOpenStudio()
+                            }
                         )
                         DropdownMenuItem(
                             text = { Text("المظهر والخلفية") },
@@ -427,10 +436,13 @@ fun NowPlayingScreen(
                     onClick = { showSleep = true }
                 )
                 ActionItem(
-                    kind = SafaIconKind.Image,
-                    label = "خلفية",
-                    active = uiState.wallpaperMode == "custom",
-                    onClick = { showWallpaper = true }
+                    kind = SafaIconKind.Remix,
+                    label = "ريمكس",
+                    active = false,
+                    onClick = {
+                        vm.startRemixWith(track)
+                        onOpenStudio()
+                    }
                 )
                 // السرعة
                 Box(

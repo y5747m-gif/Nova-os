@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ويدجت مصغّر (2×1): غلاف + اسم الأغنية + تشغيل + تالي -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_compact_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="10dp">
+
+    <ImageView
+        android:id="@+id/widget_compact_art"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="غلاف الأغنية"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_stat_safa" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_compact_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Sound ASO"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_compact_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="مشغّل موسيقى على جهازك"
+            android:textColor="#BDB2D1"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/widget_compact_play"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:background="@drawable/widget_btn_bg"
+        android:contentDescription="تشغيل أو إيقاف"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_stat_play" />
+
+    <ImageButton
+        android:id="@+id/widget_compact_next"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/widget_btn_bg"
+        android:contentDescription="الأغنية التالية"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_stat_next" />
+</LinearLayout>

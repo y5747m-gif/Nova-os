@@ -345,9 +345,20 @@ object PlayerStore {
     // ----------------------------------------------------------------------
     // تفضيلات التشغيل (repeat/shuffle/crossfade/speed)
     // ----------------------------------------------------------------------
-    fun loadRepeatMode(context: Context): Int = prefs(context).getInt("repeat_mode", 0)
+    // الافتراضي من 2.4.0: تكرار الكل — أي قائمة تتشغّل تلفّ كلها وتكرر
+    // من الأول تلقائياً، من غير ما توقف ولا تفصل التطبيق.
+    fun loadRepeatMode(context: Context): Int =
+        prefs(context).getInt("repeat_mode", androidx.media3.common.Player.REPEAT_MODE_ALL)
+
     fun saveRepeatMode(context: Context, mode: Int) =
         prefs(context).edit().putInt("repeat_mode", mode).apply()
+
+    /** التكرار التلقائي للقوائم — افتراضياً مفتوح. */
+    fun loadAutoLoop(context: Context): Boolean =
+        prefs(context).getBoolean("auto_loop_playlists", true)
+
+    fun saveAutoLoop(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("auto_loop_playlists", on).apply()
 
     fun loadShuffle(context: Context): Boolean = prefs(context).getBoolean("shuffle", false)
     fun saveShuffle(context: Context, on: Boolean) =
@@ -416,10 +427,13 @@ object PlayerStore {
         root.put("numbers", numbers)
 
         val booleans = JSONObject()
-        listOf("shuffle", "crossfade", "keep_screen_on").forEach { k ->
+        listOf("shuffle", "crossfade", "keep_screen_on", "auto_loop_playlists").forEach { k ->
             (all[k] as? Boolean)?.let { booleans.put(k, it) }
         }
         root.put("booleans", booleans)
+
+        // مقاطع الريمكس المحفوظة بتتنقل مع النسخة الاحتياطية كمان.
+        runCatching { root.put("remix", RemixStore.exportRaw(context)) }
 
         val lyrics = JSONObject()
         all.forEach { (k, v) ->
@@ -483,6 +497,10 @@ object PlayerStore {
             }
         }
         editor.apply()
+        // مقاطع الريمكس (اختيارية — النسخ القديمة ما فيهاش المفتاح ده).
+        root.optString("remix").takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { RemixStore.importRaw(context, raw) }
+        }
         return favoritesCount
     }
 }

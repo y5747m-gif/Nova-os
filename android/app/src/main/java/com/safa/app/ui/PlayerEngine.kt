@@ -40,8 +40,10 @@ data class EngineState(
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val repeatMode: Int = Player.REPEAT_MODE_ALL,
     val shuffle: Boolean = false,
+    /** تكرار القوائم تلقائياً (افتراضي من 2.4.0) — القائمة تلفّ كلها وما توقفش. */
+    val autoLoop: Boolean = true,
     val speed: Float = 1f,
     val crossfade: Boolean = false,
     val crossfadeSec: Int = 4,
@@ -81,6 +83,11 @@ object PlayerHolder {
  */
 class PlayerEngine(private val appContext: Context) {
 
+    companion object {
+        /** أقصى عدد أغاني نتعدّاها تلقائياً لو فيها مشكلة (بعد كده نعرض السبب). */
+        private const val MAX_AUTO_SKIP = 8
+    }
+
     val player: ExoPlayer = ExoPlayer.Builder(appContext)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -104,6 +111,9 @@ class PlayerEngine(private val appContext: Context) {
     private var playOrder: List<MusicTrack> = emptyList()
     private var shuffleOn: Boolean = PlayerStore.loadShuffle(appContext)
 
+    /** التكرار التلقائي: كل قائمة تتشغّل تلفّ وتكرر من الأول بدل ما تقف. */
+    private var autoLoop: Boolean = PlayerStore.loadAutoLoop(appContext)
+
     // مؤثرات الصوت
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -119,17 +129,26 @@ class PlayerEngine(private val appContext: Context) {
     private var sleepDeadlineMs: Long = -1L
     private var sleepAfterTrackPending: Boolean = false
     private var errorRetryCount = 0
+    /** عدّاد تخطي الأغاني المعطوبة — بيتصفّر بس لما التشغيل ينجح فعلاً. */
+    private var autoSkipCount = 0
     private var wasFaded: Boolean = false
     /** بعد زر الإيقاف، أي حدث متأخر من المحرك مايرجعش الإشعار لوحدة. */
     private var playbackStopped = false
 
     init {
-        // استعادة التفضيلات المحفوظة
-        player.repeatMode = PlayerStore.loadRepeatMode(appContext)
+        // استعادة التفضيلات المحفوظة. التكرار التلقائي هو الافتراضي:
+        // أي قائمة تتشغّل تلفّ كل أغانيها وتكرر من الأول، والتطبيق ما يفصلش.
+        autoLoop = PlayerStore.loadAutoLoop(appContext)
+        player.repeatMode = if (autoLoop) {
+            Player.REPEAT_MODE_ALL
+        } else {
+            PlayerStore.loadRepeatMode(appContext)
+        }
         player.setPlaybackSpeed(PlayerStore.loadSpeed(appContext))
         _state.update {
             it.copy(
                 repeatMode = player.repeatMode,
+                autoLoop = autoLoop,
                 shuffle = shuffleOn,
                 speed = player.playbackParameters.speed,
                 crossfade = PlayerStore.loadCrossfade(appContext),
@@ -142,12 +161,24 @@ class PlayerEngine(private val appContext: Context) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorRetryCount = 0
+                    autoSkipCount = 0
                     applyEq(lastEq) // المؤثرات تُنشأ فقط إن كانت مفعّلة أو واجهة الفيجوالايزر مفتوحة
                 }
                 if (playbackState == Player.STATE_ENDED) {
-                    // القائمة خلصت فعلاً (بدون تكرار) — نشيل الإشعار والخدمة الأمامية
-                    playbackStopped = true
-                    PlaybackService.stop(appContext)
+                    // القائمة خلصت. مع التكرار التلقائي (الافتراضي) بنلفّ للبداية
+                    // ونكمّل شغل بدل ما نقفل الخدمة أو نوقف التطبيق.
+                    if (playOrder.isNotEmpty() && (autoLoop || player.repeatMode == Player.REPEAT_MODE_ALL)) {
+                        playbackStopped = false
+                        runCatching {
+                            player.seekTo(0, 0L)
+                            player.volume = 1f
+                            wasFaded = false
+                            player.play()
+                        }
+                    } else {
+                        playbackStopped = true
+                        PlaybackService.stop(appContext)
+                    }
                     PlayerWidget.updateAll(appContext)
                 }
                 pushState()
@@ -168,6 +199,23 @@ class PlayerEngine(private val appContext: Context) {
                         player.play()
                         return
                     } catch (_: Exception) { /* نكمل لعرض الخطأ تحت */ }
+                }
+                // بدل ما نقف: نتعدّى الأغنية المعطوبة ونكمّل اللي بعدها،
+                // وبعد عدد محاولات معقول نظهر الرسالة من غير ما نقفل التطبيق.
+                if (playOrder.size > 1 && autoSkipCount < MAX_AUTO_SKIP) {
+                    autoSkipCount++
+                    errorRetryCount = 1
+                    _state.update {
+                        it.copy(errorMessage = "الأغنية دي فيها مشكلة — بنعدّيها ونكمّل اللي بعدها.")
+                    }
+                    runCatching {
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        player.play()
+                    }
+                    pushState()
+                    syncNotifier()
+                    return
                 }
                 _state.update {
                     it.copy(errorMessage = "مقدرناش نشغّل الأغنية دي (${error.errorCodeName}). جرّب أغنية تانية، ولو المشكلة مستمرة أعد فتح التطبيق.")
@@ -211,6 +259,10 @@ class PlayerEngine(private val appContext: Context) {
     fun setQueue(tracks: List<MusicTrack>, startTrackId: Long, autoplay: Boolean = true) {
         playbackStopped = false
         baseQueue = tracks
+        // أي قائمة جديدة بتشتغل بنفس قاعدة التكرار التلقائي.
+        if (autoLoop && player.repeatMode != Player.REPEAT_MODE_ONE) {
+            player.repeatMode = Player.REPEAT_MODE_ALL
+        }
         val startTrack = tracks.firstOrNull { it.id == startTrackId } ?: tracks.firstOrNull()
         buildOrder(pinnedFirstId = startTrack?.id)
         if (playOrder.isEmpty()) {
@@ -394,7 +446,14 @@ class PlayerEngine(private val appContext: Context) {
         if (playOrder.isEmpty()) return
         playbackStopped = false
         _state.update { it.copy(errorMessage = null) }
-        player.seekToNextMediaItem()
+        // مؤشر «التالي» بيلفّ للبداية بدل ما يتجاهل الضغطة في آخر أغنية.
+        if (player.currentMediaItemIndex >= playOrder.lastIndex &&
+            player.repeatMode == Player.REPEAT_MODE_OFF
+        ) {
+            player.seekTo(0, 0L)
+        } else {
+            player.seekToNextMediaItem()
+        }
         player.volume = 1f
         wasFaded = false
         pushState()
@@ -438,7 +497,20 @@ class PlayerEngine(private val appContext: Context) {
     fun setRepeatMode(mode: Int) {
         player.repeatMode = mode
         PlayerStore.saveRepeatMode(appContext, mode)
-        _state.update { it.copy(repeatMode = mode) }
+        val loop = mode == Player.REPEAT_MODE_ALL
+        if (autoLoop != loop) {
+            autoLoop = loop
+            PlayerStore.saveAutoLoop(appContext, loop)
+        }
+        _state.update { it.copy(repeatMode = mode, autoLoop = loop) }
+        syncNotifier()
+    }
+
+    /** تشغيل/إيقاف التكرار التلقائي للقوائم (كل القائمة تلفّ للأبد). */
+    fun setAutoLoop(on: Boolean) {
+        autoLoop = on
+        PlayerStore.saveAutoLoop(appContext, on)
+        setRepeatMode(if (on) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF)
     }
 
     /** دورة التكرار: مطفي ← الكل ← واحدة ← مطفي */

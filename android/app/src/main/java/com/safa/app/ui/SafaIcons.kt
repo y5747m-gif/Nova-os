@@ -42,7 +42,13 @@ enum class SafaIconKind {
     Back, Close, Search, Home, MusicNote, Album, Person,
     Sliders, Moon, Sun, Eq, Cast, Clock, Headphones,
     Image, Check, Delete, Info, Refresh, Add, Hidden, Visible,
-    ChevronUp, ChevronDown, Folder, Upload, Radio
+    ChevronUp, ChevronDown, Folder, Upload, Radio,
+    /** لوحة/فيدر — استوديو الريمكس */
+    Remix,
+    /** ويدجت الشاشة الرئيسية */
+    Widget,
+    /** تسجيل (REC) */
+    Record
 }
 
 @Composable
@@ -460,6 +466,25 @@ private fun DrawScope.drawGlyph(kind: SafaIconKind, brush: Brush) {
                 listOf(4.5f to 13.8f, 4.5f to 19.3f, 19.5f to 19.3f, 19.5f to 13.8f),
                 2f
             )
+        }
+        SafaIconKind.Remix -> {
+            // ثلاث فيدرات رأسية بمقابض — رمز الخلط والريمكس
+            line(6f, 4f, 6f, 20f, 1.7f)
+            line(12f, 4f, 12f, 20f, 1.7f)
+            line(18f, 4f, 18f, 20f, 1.7f)
+            drawRoundRect(brush, Offset(4.3f, 7.4f), Size(3.4f, 3.4f), CornerRadius(1.2f, 1.2f))
+            drawRoundRect(brush, Offset(10.3f, 12.6f), Size(3.4f, 3.4f), CornerRadius(1.2f, 1.2f))
+            drawRoundRect(brush, Offset(16.3f, 5.4f), Size(3.4f, 3.4f), CornerRadius(1.2f, 1.2f))
+        }
+        SafaIconKind.Widget -> {
+            // مربّع كبير + مربّعان صغيران = شكل الويدجت على الشاشة
+            roundedRect(3.4f, 3.4f, 17.2f, 8f, 2.4f)
+            roundedRect(3.4f, 13.4f, 8f, 7.2f, 2.2f)
+            roundedRect(13.6f, 13.4f, 7f, 7.2f, 2.2f)
+        }
+        SafaIconKind.Record -> {
+            drawCircle(brush, 7.4f, Offset(12f, 12f), style = stroke)
+            drawCircle(brush, 3.6f, Offset(12f, 12f))
         }
         SafaIconKind.Radio -> {
             drawCircle(brush, 1.7f, Offset(12f, 12f))

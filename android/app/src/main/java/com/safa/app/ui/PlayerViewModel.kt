@@ -16,8 +16,15 @@ import com.safa.app.data.MusicLibrary
 import com.safa.app.data.MusicTrack
 import com.safa.app.data.Playlist
 import com.safa.app.data.PlayerStore
+import com.safa.app.data.RemixDeck
+import com.safa.app.data.RemixEngine
+import com.safa.app.data.RemixHolder
+import com.safa.app.data.RemixPreset
+import com.safa.app.data.RemixStore
+import com.safa.app.data.RemixUiState
 import com.safa.app.data.TrackDeleter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +97,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val playerState: StateFlow<EngineState> get() = engineRef.state
 
+    // ----------------------------------------------------------------------
+    // استوديو الريمكس (محرك مستقل بلوحتين — يعيش عمر التطبيق)
+    // ----------------------------------------------------------------------
+    private val remixEngineRef: RemixEngine by lazy { RemixHolder.init(app) }
+    val remixEngine: RemixEngine get() = remixEngineRef
+    val remixState: StateFlow<RemixUiState> get() = remixEngineRef.state
+
     private var byId: Map<Long, MusicTrack> = emptyMap()
     // ملف مشارك من تطبيق آخر، لا نضيفه لمكتبة MediaStore أو للكاش.
     private var sharedTrack: MusicTrack? = null
@@ -119,6 +133,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         PlayerHolder.init(app)
         // تطبيق إعدادات الصوت المحفوظة على المحرك فوراً
         engineRef.applyEq(_uiState.value.eq)
+
+        // استرجاع آخر جلسة ريمكس (لو الأغاني لسه موجودة على الجهاز).
+        viewModelScope.launch {
+            delay(350)
+            runCatching {
+                remixEngineRef.restoreLastSession { id -> trackById(id) }
+            }
+        }
 
         // تسجيل التشغيل والإحصائيات عند تغيّر الأغنية أثناء التشغيل
         viewModelScope.launch {
@@ -756,6 +778,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setCrossfade(on: Boolean, sec: Int) = engineRef.setCrossfade(on, sec)
+
+    // ----------------------------------------------------------------------
+    // تكرار القوائم تلقائياً + استوديو الريمكس
+    // ----------------------------------------------------------------------
+    /** تشغيل/إيقاف التكرار التلقائي لكل القوائم (افتراضياً مفتوح). */
+    fun setAutoLoop(on: Boolean) = engineRef.setAutoLoop(on)
+
+    /** يبدأ ريمكس بالأغنية الحالية + أغنية شبهها على اللوحة التانية. */
+    fun startRemixWith(track: MusicTrack) {
+        remixEngineRef.loadTrack(RemixDeck.A, track)
+        val partner = similarTo(track, 6).firstOrNull { it.id != track.id }
+        if (partner != null) {
+            remixEngineRef.loadTrack(RemixDeck.B, partner)
+        }
+    }
+
+    fun applyRemixPreset(preset: RemixPreset): Int =
+        remixEngineRef.applyPreset(preset) { id -> trackById(id) }
+
+    fun saveRemixPreset(name: String): RemixPreset = remixEngineRef.saveCurrentAsPreset(name)
+
+    fun remixPresets(): List<RemixPreset> = RemixStore.loadPresets(app)
+
+    fun deleteRemixPreset(presetId: String): List<RemixPreset> =
+        RemixStore.deletePreset(app, presetId)
+
+    fun persistRemixSession() = remixEngineRef.persist()
 
     // ----------------------------------------------------------------------
     // اختصارات للمحرك
