@@ -64,32 +64,83 @@ jobs:
             echo "::error::build.log not found - build step failed before producing output"
           fi
 
+      # Build success alone doesn't prove that the APK opens. Exercise the
+      # previously published debug APK -> new APK path on an Android 11 emulator
+      # before publishing a download.
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and launch APK on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            set -eu
+            OLD_APK=website/public/SoundASO.apk
+            NEW_APK=android/app/build/outputs/apk/debug/app-debug.apk
+            if [ -f "$OLD_APK" ]; then
+              adb install "$OLD_APK"
+              if INSTALL_LOG=$(adb install -r "$NEW_APK" 2>&1); then
+                echo "$INSTALL_LOG"
+                echo 'In-place upgrade passed.'
+              else
+                echo "$INSTALL_LOG"
+                case "$INSTALL_LOG" in
+                  *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
+                    echo 'Expected debug-signature conflict; testing fresh install instead.' ;;
+                  *) echo 'Unexpected upgrade error.' >&2; exit 1 ;;
+                esac
+                adb uninstall com.safa.app.debug
+                adb install "$NEW_APK"
+                echo 'Fresh install after uninstall passed.'
+              fi
+            else
+              adb install "$NEW_APK"
+            fi
+            adb shell am start -W -n com.safa.app.debug/com.safa.app.MainActivity
+            sleep 5
+            PID=$(adb shell pidof com.safa.app.debug || true)
+            if [ -z "$PID" ]; then
+              adb logcat -d -t 2500 | grep -A 25 -E 'FATAL EXCEPTION|Process: com.safa.app.debug' | tail -100 || true
+              echo 'App did not stay open after launch.' >&2
+              exit 1
+            fi
+            echo "App is running (PID $PID)."
+
       - name: Stage APK with a friendly name
         run: |
           mkdir -p "$RUNNER_TEMP/apk-out"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/SoundASO-2.2.0.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/SoundASO-2.3.0.apk"
           ls -lh "$RUNNER_TEMP/apk-out/"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: sound-aso-apk
-          path: ${{ runner.temp }}/apk-out/SoundASO-2.2.0.apk
+          path: ${{ runner.temp }}/apk-out/SoundASO-2.3.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-2.2.0-${{ github.run_number }}
-          name: Sound ASO 2.2.0 — APK
+          tag_name: apk-2.3.0-${{ github.run_number }}
+          name: Sound ASO 2.3.0 — APK
           prerelease: true
           body: |
-            Debug-signed Sound ASO 2.2.0 APK (installable on any Android 8+ device).
-            Music player: scrolling playlists, hidden songs, audio output discovery, lighter APK.
-            Safa separation is no longer included in the Android app.
+            Debug-signed Sound ASO 2.3.0 APK (installable on any Android 8+ device).
+            Music player: scrolling playlists, hidden songs, audio output discovery, original-sized APK.
+            Safa separation is removed from the Android app UI.
+            If an older debug APK is installed, uninstall it first if Android reports a signature conflict.
+            Export a backup from the old app before uninstalling if you have data to keep.
             Note: debug-signed for sideloading/testing — build a release-signed APK
             locally with your own keystore for production distribution.
-          files: ${{ runner.temp }}/apk-out/SoundASO-2.2.0.apk
+          files: ${{ runner.temp }}/apk-out/SoundASO-2.3.0.apk
 
       - name: Publish APK on the website
         run: |

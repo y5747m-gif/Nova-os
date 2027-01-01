@@ -25,8 +25,8 @@ android {
         applicationId = "com.safa.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.2.0"
+        versionCode = 6
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -87,12 +87,25 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.navigation:navigation-compose:2.8.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // استعادة حزمة النسخة القديمة وحجمها كما طلب المستخدم. شاشة صَفا غير العاملة
+    // ما زالت محذوفة من واجهة التطبيق؛ هذه المكتبات القديمة لا يُستدعى كودها حالياً.
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // مشغّل محلي واحد؛ مفيش اعتماد على الشبكة أو نموذج ذكاء اصطناعي داخل APK.
     implementation("androidx.media3:media3-exoplayer:1.4.1")
-    // MediaSessionCompat: إشعار التشغيل وشاشة القفل وأزرار السماعة
+    implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.media:media:1.7.0")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
 
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
 }
