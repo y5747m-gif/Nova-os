@@ -81,7 +81,9 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: bash .github/scripts/verify-apk-install.sh
+          # ١) تثبيت وفتح الـAPK  ٢) اختبار تصدير الريمكس الصوتي الحقيقي
+          # (MediaExtractor + MediaCodec + MediaMuxer) على نفس المحاكي.
+          script: bash .github/scripts/verify-apk-install.sh && bash .github/scripts/run-audio-export-test.sh
 
       - name: Stage APK with a friendly name
         run: |

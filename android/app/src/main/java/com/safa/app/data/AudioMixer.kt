@@ -150,6 +150,23 @@ object MixMath {
         return durationMs * sampleRate / 1000L
     }
 
+    /**
+     * أقصى مدة ممكنة بميزانية مساحة معيّنة. الحساب بيفترض ٣ ملفات PCM مؤقتة
+     * (لوحة A + لوحة B + المزج) بستيريو 16-bit — بعد كده بيتحوّلوا لـM4A صغير.
+     */
+    fun maxDurationForSpace(budgetBytes: Long, sampleRate: Int, channels: Int): Long {
+        if (budgetBytes <= 0L || sampleRate <= 0 || channels <= 0) return 0L
+        val bytesPerMs = (sampleRate.toLong() * channels * 2L * 3L) / 1000L
+        if (bytesPerMs <= 0L) return 0L
+        return (budgetBytes / bytesPerMs).coerceIn(0L, MAX_EXPORT_MS)
+    }
+
+    /** تقدير حجم الملفات المؤقتة لخطة تصدير معيّنة. */
+    fun estimatedWorkingBytes(durationMs: Long, sampleRate: Int, channels: Int): Long {
+        if (durationMs <= 0L) return 0L
+        return durationMs * sampleRate.toLong() * channels * 2L * 3L / 1000L
+    }
+
     /** موقع القراءة من اللوحة عند إطار مخرج معيّن (مع السرعة). */
     fun sourcePosition(outputFrame: Long, rate: Float): Double =
         outputFrame.toDouble() * rate.coerceIn(0.5f, 2f).toDouble()
@@ -214,19 +231,53 @@ class AudioMixer(private val context: Context) {
         val channels = 2
 
         try {
+            // ---------- 0) خطة المدة وميزانية المساحة ----------
+            // بنفك ترميز الجزء اللي هنصدّره بس (مش الأغنية كلها) عشان الملفات
+            // المؤقتة تفضل صغيرة حتى لو الأغنية ساعة كاملة.
+            val metaA = trackA?.durationMs ?: 0L
+            val metaB = trackB?.durationMs ?: 0L
+            val requestedMs = MixMath.clampedDurationMs(effective, metaA, metaB)
+            val budgetBytes = (context.cacheDir.usableSpace.coerceAtLeast(0L) * 55L / 100L)
+            val spaceMaxMs = MixMath.maxDurationForSpace(budgetBytes, sampleRate, channels)
+            if (spaceMaxMs < MIN_WORKING_MS) {
+                throw MixException(
+                    "مساحة التخزين الحرة مش كفاية لتصدير الريمكس. فرّغ مساحة وجرّب تاني."
+                )
+            }
+            val plannedMs = when {
+                requestedMs in 1..spaceMaxMs -> requestedMs
+                requestedMs > spaceMaxMs -> spaceMaxMs
+                else -> spaceMaxMs
+            }
+            val limitMs = plannedMs + DECODE_MARGIN_MS
+            val limitFramesA = (limitMs * effective.rateA).toLong() * sampleRate / 1000L
+            val limitFramesB = (limitMs * effective.rateB).toLong() * sampleRate / 1000L
+            if (plannedMs < requestedMs && requestedMs > 0L) {
+                onProgress(
+                    MixProgress(
+                        "المساحة الحرة تكفي ${plannedMs / 1000} ثانية — بنكمّل بالمتاح.",
+                        2
+                    )
+                )
+            }
+
             // ---------- 1) فك الترميز ----------
             var framesA = 0L
             var framesB = 0L
             if (trackA != null) {
                 onProgress(MixProgress("بنفك ترميز اللوحة A…", 4))
-                framesA = decodeToPcm(trackA.uri, pcmA, sampleRate, channels) { fraction ->
+                framesA = decodeToPcm(
+                    trackA.uri, pcmA, sampleRate, channels, limitFramesA
+                ) { fraction ->
                     onProgress(MixProgress("بنفك ترميز اللوحة A…", 4 + (fraction * 24).toInt()))
                 }
             }
             throwIfCancelled()
             if (trackB != null) {
                 onProgress(MixProgress("بنفك ترميز اللوحة B…", 30))
-                framesB = decodeToPcm(trackB.uri, pcmB, sampleRate, channels) { fraction ->
+                framesB = decodeToPcm(
+                    trackB.uri, pcmB, sampleRate, channels, limitFramesB
+                ) { fraction ->
                     onProgress(MixProgress("بنفك ترميز اللوحة B…", 30 + (fraction * 24).toInt()))
                 }
             }
@@ -296,6 +347,7 @@ class AudioMixer(private val context: Context) {
         outFile: File,
         targetRate: Int,
         targetChannels: Int,
+        maxFrames: Long = 0L,
         onFraction: (Float) -> Unit
     ): Long {
         val extractor = MediaExtractor()
@@ -415,6 +467,10 @@ class AudioMixer(private val context: Context) {
                             }
                             decoder.releaseOutputBuffer(outputIndex, false)
                             if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                                outputDone = true
+                            }
+                            // وقفنا عند المدة المطلوبة: مش محتاجين باقي الأغنية
+                            if (maxFrames > 0L && output.frames >= maxFrames) {
                                 outputDone = true
                             }
                             if (durationUs > 0L) {
@@ -932,5 +988,9 @@ class AudioMixer(private val context: Context) {
         private const val TIMEOUT_US = 10_000L
         /** ~20 ثانية بلا أي تقدّم = نوقف بدل ما نعلّق الواجهة. */
         private const val MAX_IDLE_LOOPS = 2000
+        /** أقل مدة مفيدة للتصدير (لو المساحة أقل من كده بنعتذر). */
+        private const val MIN_WORKING_MS = 5_000L
+        /** هامش ثانية ونص زيادة في فك الترميز (آخر إطار ناقص). */
+        private const val DECODE_MARGIN_MS = 1_500L
     }
 }

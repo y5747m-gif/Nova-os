@@ -187,6 +187,31 @@ class MixMathTest {
     }
 
     @Test
+    fun spaceBudgetLimitsExportDuration() {
+        // ٣ ملفات PCM ستيريو 44.1kHz = 529,200 بايت/ثانية تقريباً
+        val oneMinuteBudget = 529_200L * 60L
+        val maxMs = MixMath.maxDurationForSpace(oneMinuteBudget, 44_100, 2)
+        // الحساب بعدد صحيح من البايتات لكل مللي ثانية (تقريب لأسفل بسيط)
+        assertTrue(maxMs in 60_000L..60_100L)
+
+        // ميزانية أكبر من السقف ترجع السقف
+        val huge = MixMath.maxDurationForSpace(10_000_000_000L, 44_100, 2)
+        assertEquals(MixMath.MAX_EXPORT_MS, huge)
+
+        // مفيش مساحة = صفر
+        assertEquals(0L, MixMath.maxDurationForSpace(0L, 44_100, 2))
+    }
+
+    @Test
+    fun workingBytesEstimateMatchesBudgetMath() {
+        val oneMinute = MixMath.estimatedWorkingBytes(60_000L, 44_100, 2)
+        assertEquals(529_200L * 60L, oneMinute)
+        // التقدير والميزانية متوافقين: نفس المدة ترجع نفس الحد تقريباً
+        assertTrue(MixMath.maxDurationForSpace(oneMinute, 44_100, 2) in 60_000L..60_100L)
+        assertEquals(0L, MixMath.estimatedWorkingBytes(0L, 44_100, 2))
+    }
+
+    @Test
     fun mixSampleClipsInsteadOfOverflowing() {
         assertEquals(0.5f, MixMath.mixSample(0.5f, 0.5f, 0.5f, 0.5f), 0.001f)
         assertEquals(1f, MixMath.mixSample(1f, 1f, 1f, 1f), 0.001f)
